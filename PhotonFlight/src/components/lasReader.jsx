@@ -23,12 +23,14 @@ import { usePointCloudTheme } from '../theme/pointCloudTheme';
 import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
 import { isCoreSource, useCoreDataset } from '../coreDataset';
+import { useCoreAnnotations } from '../coreAnnotations';
 import { useCorePlugins } from '../corePlugins';
 
 // Parent Wrapper providing the WebGL Viewport Context
 export default function LasViewer({ fileUrl: initialFileUrl }) {
   const { mode } = usePointCloudTheme();
   useCoreDataset(); // keeps the shown Core dataset current (restreams after edits)
+  useCoreAnnotations(); // mirrors Core's annotations of the shown dataset
   useCorePlugins(); // mirrors Core's plugins, processors and operations
   const [active, setActive] = useState('color');
   const [fileSource, setFileSource] = useState(initialFileUrl);
@@ -39,7 +41,15 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   const activeNavItem = useStore((state) => state.activeNavItem);
   const pointCloudError = useStore((state) => state.pointCloudError);
   const waitingForCore = useStore((state) => isCoreSource(fileSource) && state.coreState === null);
-  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...' : pointCloudError;
+  const pinError = useStore((state) => state.pinError);
+
+  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...' : pointCloudError ?? pinError;
+
+  useEffect(() => {
+    if (!pinError) return undefined;
+    const timer = setTimeout(() => useStore.setState({ pinError: null }), 5000);
+    return () => clearTimeout(timer);
+  }, [pinError]);
   const setActiveNavItem = useStore((state) => state.setActiveNavItem);
   const pointsRef = useRef(); // The <points> object. MeasureTool and PinTool raycast against it. Empty until mount, like my will to debug this 
   const fileSourceRef = useRef(initialFileUrl); // The export listener was born on the first render and never left. Reminds me of how she was "reborn" and then left me immediately.

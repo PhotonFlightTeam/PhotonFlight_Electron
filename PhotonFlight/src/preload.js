@@ -25,6 +25,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAnnotations: (request) => ipcRenderer.invoke('core:get-annotations', request),
     listProcessors: () => ipcRenderer.invoke('core:list-processors'),
     runProcessor: (request) => ipcRenderer.invoke('core:run-processor', request),
+    // Both take { datasetId, expectedRevision }; position is { x, y, z } in world coordinates
+    addAnnotation: (request) => ipcRenderer.invoke('core:add-annotation', request),
+    removeAnnotation: (request) => ipcRenderer.invoke('core:remove-annotation', request),
     // { pluginId, enabled }; applied when Core next starts
     setPluginEnabled: (request) => ipcRenderer.invoke('core:set-plugin-enabled', request),
     cancelOperation: (operationId) => ipcRenderer.invoke('core:cancel-operation', operationId),

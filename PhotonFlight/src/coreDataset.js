@@ -79,6 +79,16 @@ export function installCoreDataset(core, store = useStore) {
     });
   };
 
+  // Moves the shown dataset to the next revision without restreaming its points. Only valid when
+  // what is shown is exactly the revision before, with no other revision on its way.
+  const annotationEdit = (datasetId, revision) => {
+    const shown = store.getState().coreDataset;
+    if (!shown || shown.id !== datasetId || activeStreamId !== null || requestedRevision !== null
+      || BigInt(revision) !== BigInt(shown.revision) + 1n) return false;
+    store.setState({ coreDataset: { ...shown, revision } });
+    return true;
+  };
+
   const offStart = core.onPointStreamStart(({ streamId, dataset }) => {
     activeStreamId = streamId;
     assembler = new PointAssembler(dataset);
@@ -121,8 +131,10 @@ export function installCoreDataset(core, store = useStore) {
     const shown = store.getState().coreDataset;
     switch (event.payload) {
       case 'dataset_changed':
-        const {dataset_id: id, revision} = event.dataset_changed;
-        if (shown && id === shown.id && newer(revision, shown.revision)) restream(id, revision);
+        const {dataset_id: id, revision, operation_id: operationId} = event.dataset_changed;
+        if (!shown || id !== shown.id || !newer(revision, shown.revision)) break;
+        // Only processor runs carry an operation; annotation edits leave the points as they are.
+        if (operationId || !annotationEdit(id, revision)) restream(id, revision);
         break;
       case 'dataset_unloaded':
         if (shown && event.dataset_unloaded.dataset_id === shown.id) store.setState({coreDataset: null});
@@ -137,6 +149,7 @@ export function installCoreDataset(core, store = useStore) {
   });
 
   const instance = {
+    annotationEdit,
     reset() {
       activeStreamId = null;
       assembler = null;
@@ -153,6 +166,11 @@ export function installCoreDataset(core, store = useStore) {
     offError();
     offEvents();
   };
+}
+
+/** Applies the revision an annotation command produced, ahead of its DatasetChanged event. */
+export function applyAnnotationEdit(datasetId, revision) {
+  installed?.annotationEdit(datasetId, revision);
 }
 
 /** Forgets the shown Core dataset, e.g., before importing a different file. */

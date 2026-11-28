@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import * as THREE from 'three';
+import type { Annotation__Output as Annotation } from './grpc/generated/photonflight/application/v1/Annotation';
 import type { CoreState } from './grpc/generated/photonflight/application/v1/CoreState';
 import type { Dataset__Output as Dataset } from './grpc/generated/photonflight/application/v1/Dataset';
 import type { Operation__Output as Operation } from './grpc/generated/photonflight/application/v1/Operation';
@@ -23,13 +24,15 @@ type ControlMode = 'flight' | 'position';
 interface State {
   positions: Float32Array | null;
   measures: Array<number> | null;
-  pinpoints: Array<number> | null;
+  pinpoints: Array<number> | null; // pins of a file Core doesn't hold, in viewer coordinates
   user: string | null;
   username: string | null;
   id: string | null;
   min: [number, number, number] | null;
   max: [number, number, number] | null;
   bounds: THREE.Box3 | null;
+  // What the viewer subtracted to center the cloud: streamed position = viewer position + viewCenter
+  viewCenter: [number, number, number] | null;
   activeNavItem: ActiveNavItem;
   controlMode: ControlMode;
   // Mirrors of Core's state, kept current by corePlugins.js
@@ -43,6 +46,8 @@ interface State {
   pluginsImported: boolean;
   coreDataset: Dataset | null;
   corePoints: CorePoints | null;
+  annotations: Annotation[]; // Core's annotations of coreDataset, kept current by coreAnnotations.js
+  pinError: string | null; // why the last pin edit was rejected
   coreStream: { state: 'idle' | 'streaming' | 'error'; error: string | null };
   pointCloudError: string | null; // why the viewer has nothing to show
 
@@ -64,6 +69,7 @@ const useStore = create<State>()((set, get) => ({
   min: [0, 1, 0],
   max: [1, 0, 0],
   bounds: null,
+  viewCenter: null,
   activeNavItem: null,
   controlMode: 'position',
   coreState: null,
@@ -74,6 +80,8 @@ const useStore = create<State>()((set, get) => ({
   pluginsImported: false,
   coreDataset: null,
   corePoints: null,
+  annotations: [],
+  pinError: null,
   coreStream: { state: 'idle', error: null },
   pointCloudError: null,
 

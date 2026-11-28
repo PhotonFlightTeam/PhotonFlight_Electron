@@ -37,6 +37,16 @@ const fromLoadersGl = (data) => ({
   classifications: data.attributes.classification?.value ?? null,
 });
 
+// geo.center() moves the positions in place, and again whenever the geometry is rebuilt from them
+// (e.g., on a view change), so the total shift belongs to the array rather than to one geometry.
+const centerings = new WeakMap();
+const recordCentering = (positions, shift) => {
+  const [x, y, z] = centerings.get(positions) ?? [0, 0, 0];
+  const total = [x + shift.x, y + shift.y, z + shift.z];
+  centerings.set(positions, total);
+  return total;
+};
+
 // Color is the dataset's own RGB; the others are views derived from it and never written back.
 const byteColors = (colors) => new THREE.BufferAttribute(colors, 3, true);
 
@@ -134,7 +144,7 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
 
 
   // Show each fully streamed Core revision: the first one after an import, then every restream
-  // after a processor or annotation edit. A failed restream keeps the last good revision visible.
+  // after a processor run. A failed restream keeps the last good revision visible.
   useEffect(() => {
     if (!isCoreSource(fileUrl)) return;
     // Read the store directly: on a file change the effect above has just reset it, and this
@@ -198,9 +208,11 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
       }
 
       geo.computeBoundingSphere();
+      geo.computeBoundingBox();
+      const viewCenter = recordCentering(positions, geo.boundingBox.getCenter(new THREE.Vector3()));
       geo.center();
       geo.computeBoundingBox();
-      useStore.setState({ bounds: geo.boundingBox });
+      useStore.setState({ bounds: geo.boundingBox, viewCenter });
       
       setGeo(geo)
     } else {

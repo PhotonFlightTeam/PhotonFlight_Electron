@@ -229,6 +229,17 @@ app.whenReady().then(() => {
       && isRevision(request.expectedRevision) && isParameters(request.parameters),
     (client, { processorId, datasetId, expectedRevision, parameters }) =>
       client.runProcessor({ processorId, datasetId, expectedRevision, parameters }));
+  const isEdit = (request) => isRequest(request) && isId(request.datasetId) && isRevision(request.expectedRevision);
+  const isPosition = (value) => isRequest(value) && [value.x, value.y, value.z].every(Number.isFinite);
+  handleCore('core:add-annotation',
+    (request) => isEdit(request) && isPosition(request.position)
+      && (request.text === undefined || typeof request.text === 'string'),
+    (client, { datasetId, expectedRevision, position: { x, y, z }, text }) =>
+      client.addAnnotation({ datasetId, expectedRevision, position: { x, y, z }, text }));
+  handleCore('core:remove-annotation',
+    (request) => isEdit(request) && isId(request.annotationId),
+    (client, { datasetId, expectedRevision, annotationId }) =>
+      client.removeAnnotation({ datasetId, expectedRevision, annotationId }));
   handleCore('core:set-plugin-enabled',
     (request) => isRequest(request) && isId(request.pluginId) && typeof request.enabled === 'boolean',
     (client, { pluginId, enabled }) => client.setPluginEnabled({ pluginId, enabled }));

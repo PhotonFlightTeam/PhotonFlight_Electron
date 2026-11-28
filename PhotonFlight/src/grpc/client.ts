@@ -99,6 +99,20 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
       parameters,
     },
   });
+  const addAnnotation = ({ datasetId, expectedRevision, position, text = '' }: {
+    datasetId: string; expectedRevision: string; position: { x: number; y: number; z: number }; text?: string;
+  }) => executeCommand({
+    request_id: randomUUID(),
+    payload: 'add_annotation',
+    add_annotation: { dataset_id: datasetId, expected_revision: expectedRevision, position, text },
+  });
+  const removeAnnotation = ({ datasetId, expectedRevision, annotationId }: {
+    datasetId: string; expectedRevision: string; annotationId: string;
+  }) => executeCommand({
+    request_id: randomUUID(),
+    payload: 'remove_annotation',
+    remove_annotation: { dataset_id: datasetId, expected_revision: expectedRevision, annotation_id: annotationId },
+  });
   // Takes effect at Core's next startup; Plugin.active says what is loaded now.
   const setPluginEnabled = ({ pluginId, enabled }: { pluginId: string; enabled: boolean }) => executeCommand({
     request_id: randomUUID(),
@@ -120,7 +134,7 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
   return {
     control, points, waitForReady, getStatus, shutdown, loadDataSet, unloadDataset, executeCommand,
     subscribeEvents, close, getOperation, getDataSet, getAnnotations, streamPoints,
-    runProcessor, setPluginEnabled, cancelOperation, listProcessors,
+    runProcessor, addAnnotation, removeAnnotation, setPluginEnabled, cancelOperation, listProcessors,
   };
 }
 

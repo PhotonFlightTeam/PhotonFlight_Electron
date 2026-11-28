@@ -209,7 +209,7 @@
 }
 
 
-/* Why the viewer is empty (load error, or PhotonCore restarting) */
+/* Load errors, PhotonCore restarting, rejected pins */
 .viewer-message {
 	position: absolute;
 	top: 50%;
@@ -227,4 +227,14 @@
 .las-viewer[data-theme='light'] .viewer-message {
 	background: rgba(255, 255, 255, 0.95);
 	color: #102a43;
+}
+
+.pin-text {
+	padding: 1px 4px;
+	border-radius: 3px;
+	background: rgba(8, 23, 38, 0.85);
+	color: #eaf6ff;
+	font-size: 11px;
+	white-space: nowrap;
+	pointer-events: none;
 }
