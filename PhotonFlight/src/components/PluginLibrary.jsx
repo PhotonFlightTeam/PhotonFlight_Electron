@@ -13,6 +13,7 @@ import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import CloseIcon from '@mui/icons-material/Close';
 import useStore from '../useStore';
+import { cleanError } from '../ipcError';
 import '../css/pluginLibrary.css';
 
 // Plugin icon: falls back to the first letter of the name when there's no image
@@ -21,13 +22,6 @@ export const PluginIcon = ({ plugin, className }) => (
         {plugin.name.charAt(0).toUpperCase()}
     </Avatar>
 );
-
-// Electron prefixes errors thrown in main with "Error invoking remote method ..."; gRPC adds its
-// status code ("10 ABORTED: ...").
-const cleanError = (err) =>
-    err.message
-        .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
-        .replace(/^\d+ [A-Z_]+: /, '');
 
 const isRunning = (operation) =>
     operation?.state === 'OPERATION_STATE_QUEUED' || operation?.state === 'OPERATION_STATE_RUNNING';
@@ -122,8 +116,8 @@ function RestartPrompt({ onRestart }) {
                 <DialogTitle>Restart PhotonCore?</DialogTitle>
                 <DialogContent>
                     <DialogContentText>
-                        The open point cloud will be unloaded from PhotonCore, along with any processor
-                        edits and annotations. Import the file again afterwards to keep working on it.
+                        The open point cloud will be reloaded from its file, so any processor edits
+                        and annotations will be lost.
                     </DialogContentText>
                 </DialogContent>
                 <DialogActions>

@@ -8,10 +8,9 @@ import { useState, useEffect, useReducer } from 'react';
 import * as THREE from 'three';
 import useStore from '../useStore';
 import { usePointCloudTheme } from '../theme/pointCloudTheme';
-import { resetCoreDataset } from '../coreDataset';
+import { isCoreSource, resetCoreDataset } from '../coreDataset';
+import { cleanError } from '../ipcError';
 
-const isCoreSource = (source) => Boolean(source) && typeof source === 'object'
-  && !(source instanceof ArrayBuffer) && source.type === 'grpc';
 
 // loaders.gl hands back RGBA (alpha always 255); the viewer works in RGB like Core does.
 const rgbFromRgba = (rgba) => {
@@ -57,6 +56,9 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
   const setPositions = useStore((state) => state.setPositions)
   const corePoints = useStore((state) => state.corePoints);
   const coreStream = useStore((state) => state.coreStream);
+  // Only a Core source depends on Core being up. A new session starts without our dataset, so going
+  // down clears the view and coming back loads the same file again (the camera stays, since fileUrl does).
+  const waitingForCore = useStore((state) => isCoreSource(fileUrl) && state.coreState === null);
   // Parses the LiDAR data
   useEffect(() => {
     let cancelled = false;
@@ -78,6 +80,7 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
       setLoading(true);
       setPointData(null);
       setError(null);
+      if (waitingForCore) return;
       let finished = false;
       const core = window.electronAPI.core;
 
@@ -87,7 +90,7 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
         finished = true;
         if (cancelled) return;
         console.error('Failed to load dataset over gRPC:', err);
-        setError(err?.message || 'Error loading LiDAR file via PhotonCore.');
+        setError(err?.message ? cleanError(err) : 'Error loading LiDAR file via PhotonCore.');
         setLoading(false);
       });
 
@@ -123,7 +126,11 @@ export default function PointCloudViewer({ fileUrl, active, pointsRef }) {
     return () => {
       cancelled = true;
     };
-  }, [fileUrl]);
+  }, [fileUrl, waitingForCore]);
+
+  useEffect(() => {
+    useStore.setState({ pointCloudError: error });
+  }, [error]);
 
 
   // Show each fully streamed Core revision: the first one after an import, then every restream

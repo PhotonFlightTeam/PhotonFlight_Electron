@@ -1,6 +1,10 @@
 import { useEffect } from 'react';
 import useStore from './useStore';
 
+/** Whether a viewer source is a file that PhotonCore loads, rather than one parsed in the renderer. */
+export const isCoreSource = (source) => Boolean(source) && typeof source === 'object'
+  && !(source instanceof ArrayBuffer) && source.type === 'grpc';
+
 const bytesOf = (value) => (value instanceof Uint8Array ? value : new Uint8Array(value));
 
 /** Collects one point stream into pre-allocated arrays. */

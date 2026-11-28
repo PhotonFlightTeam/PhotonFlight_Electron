@@ -44,6 +44,7 @@ interface State {
   coreDataset: Dataset | null;
   corePoints: CorePoints | null;
   coreStream: { state: 'idle' | 'streaming' | 'error'; error: string | null };
+  pointCloudError: string | null; // why the viewer has nothing to show
 
 
   setPositions: (positions: Float32Array) => void
@@ -74,6 +75,7 @@ const useStore = create<State>()((set, get) => ({
   coreDataset: null,
   corePoints: null,
   coreStream: { state: 'idle', error: null },
+  pointCloudError: null,
 
   
 

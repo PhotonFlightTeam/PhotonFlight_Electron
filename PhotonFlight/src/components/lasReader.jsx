@@ -22,7 +22,7 @@ import PinTool from './Pin';
 import { usePointCloudTheme } from '../theme/pointCloudTheme';
 import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
-import { useCoreDataset } from '../coreDataset';
+import { isCoreSource, useCoreDataset } from '../coreDataset';
 import { useCorePlugins } from '../corePlugins';
 
 // Parent Wrapper providing the WebGL Viewport Context
@@ -37,6 +37,9 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   const [zoomRequest, setZoomRequest] = useState({ value: 180 });
   const [activeTool, setActiveTool] = useState('Select');
   const activeNavItem = useStore((state) => state.activeNavItem);
+  const pointCloudError = useStore((state) => state.pointCloudError);
+  const waitingForCore = useStore((state) => isCoreSource(fileSource) && state.coreState === null);
+  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...' : pointCloudError;
   const setActiveNavItem = useStore((state) => state.setActiveNavItem);
   const pointsRef = useRef(); // The <points> object. MeasureTool and PinTool raycast against it. Empty until mount, like my will to debug this 
   const fileSourceRef = useRef(initialFileUrl); // The export listener was born on the first render and never left. Reminds me of how she was "reborn" and then left me immediately.
@@ -169,6 +172,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
           <PinTool pointsRef={pointsRef} activeTool={activeTool} fileUrl={fileSource} />
           <ViewControls zoomRequest={zoomRequest} setZoom={setZoom} fileUrl={fileSource} />
         </Canvas>
+
+        {viewerMessage && <div className="viewer-message" role="status">{viewerMessage}</div>}
 
         <div className="tool-bar">
           <ToolBar activeTool={activeTool} setActiveTool={setActiveTool} />

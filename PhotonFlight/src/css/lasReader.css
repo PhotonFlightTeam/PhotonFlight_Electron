@@ -207,3 +207,24 @@
 	margin-right: 5px;
 	margin-bottom: 5px;
 }
+
+
+/* Why the viewer is empty (load error, or PhotonCore restarting) */
+.viewer-message {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	max-width: 80%;
+	padding: 10px 16px;
+	border-radius: 4px;
+	background: rgba(8, 23, 38, 0.9);
+	color: #eaf6ff;
+	font-size: 13px;
+	pointer-events: none;
+}
+
+.las-viewer[data-theme='light'] .viewer-message {
+	background: rgba(255, 255, 255, 0.95);
+	color: #102a43;
+}
