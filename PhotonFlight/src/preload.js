@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     streamDataset: (request) => ipcRenderer.invoke('core:stream-dataset', request),
     cancelPointStream: () => ipcRenderer.invoke('core:cancel-point-stream'),
     unloadDataset: (datasetId) => ipcRenderer.invoke('core:unload-dataset', datasetId),
+    // { datasetId, expectedRevision, filePath }; resolves once the file is written
+    exportDataset: (request) => ipcRenderer.invoke('core:export-dataset', request),
     executeCommand: (command) => ipcRenderer.invoke('core:execute-command', command),
     getOperation: (request) => ipcRenderer.invoke('core:get-operation', request),
     getDataSet: (request) => ipcRenderer.invoke('core:get-dataset', request),

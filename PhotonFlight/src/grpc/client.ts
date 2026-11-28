@@ -11,7 +11,8 @@ import type {
   ShutdownRequest, ShutdownResponse, SubscribeEventsRequest, Command,
   CommandResult, Event, GetOperationRequest, Operation,
   GetDatasetRequest, GetAnnotationsRequest, StreamPointsRequest,
-  CancelOperationRequest, ListProcessorsRequest, ListProcessorsResponse
+  CancelOperationRequest, ListProcessorsRequest, ListProcessorsResponse,
+  ExportDatasetRequest, ExportDatasetResponse
 } from './types/application/app-types';
 import type { Dataset } from './types/common/common-types';
 import { GetAnnotationsResponse } from './generated/photonflight/application/v1/GetAnnotationsResponse';
@@ -76,6 +77,11 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
     unary<LoadDatasetRequest, LoadDatasetResponse>(control, 'LoadDataset', { path: dataset });
   const unloadDataset = (datasetId: string) =>
     unary<UnloadDatasetRequest, UnloadDatasetResponse>(control, 'UnloadDataset', { dataset_id: datasetId });
+  const exportDataset = ({ datasetId, expectedRevision, filePath }: {
+    datasetId: string; expectedRevision: string; filePath: string;
+  }) => unary<ExportDatasetRequest, ExportDatasetResponse>(control, 'ExportDataset', {
+    dataset_id: datasetId, expected_revision: expectedRevision, path: filePath,
+  });
   const executeCommand = (command: Command) =>
     unary<Command, CommandResult>(control, 'ExecuteCommand', command);
   // SubscribeEvents is a server stream, so callers get the stream rather than a Promise.
@@ -132,7 +138,7 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
   }
 
   return {
-    control, points, waitForReady, getStatus, shutdown, loadDataSet, unloadDataset, executeCommand,
+    control, points, waitForReady, getStatus, shutdown, loadDataSet, unloadDataset, exportDataset, executeCommand,
     subscribeEvents, close, getOperation, getDataSet, getAnnotations, streamPoints,
     runProcessor, addAnnotation, removeAnnotation, setPluginEnabled, cancelOperation, listProcessors,
   };

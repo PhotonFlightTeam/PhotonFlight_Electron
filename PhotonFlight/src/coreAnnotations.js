@@ -81,6 +81,9 @@ const enqueue = (edit) => {
   return result;
 };
 
+/** Resolves once every annotation edit requested so far has been applied or rejected. */
+export const pendingEdits = () => queue;
+
 // Runs one annotation command on the dataset the edit was meant for.
 async function command(datasetId, send) {
   const { coreDataset, coreStream } = useStore.getState();

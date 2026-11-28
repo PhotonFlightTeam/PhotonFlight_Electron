@@ -24,7 +24,16 @@ import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
 import { isCoreSource, useCoreDataset } from '../coreDataset';
 import { useCoreAnnotations } from '../coreAnnotations';
+import { exportCoreDataset } from '../coreExport';
+import { cleanError } from '../ipcError';
 import { useCorePlugins } from '../corePlugins';
+
+// What to show while Core is writing an export, or null
+const exportProgress = ({ coreState, operations }) => {
+  if (coreState !== 'CORE_STATE_EXPORTING') return null;
+  const operation = Object.values(operations).find(({ state }) => state === 'OPERATION_STATE_RUNNING');
+  return operation ? `${operation.message}... ${Math.round(operation.progress * 100)}%` : 'Exporting...';
+};
 
 // Parent Wrapper providing the WebGL Viewport Context
 export default function LasViewer({ fileUrl: initialFileUrl }) {
@@ -43,7 +52,17 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   const waitingForCore = useStore((state) => isCoreSource(fileSource) && state.coreState === null);
   const pinError = useStore((state) => state.pinError);
 
-  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...' : pointCloudError ?? pinError;
+  const exporting = useStore(exportProgress);
+  const [exported, setExported] = useState(null);
+
+  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...'
+    : pointCloudError ?? exporting ?? pinError ?? exported;
+
+  useEffect(() => {
+    if (!exported) return undefined;
+    const timer = setTimeout(() => setExported(null), 5000);
+    return () => clearTimeout(timer);
+  }, [exported]);
 
   useEffect(() => {
     if (!pinError) return undefined;
@@ -83,26 +102,23 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
       });
       useStore.setState({ positions: null, measures: null, pinpoints: null });
     });
-    // Export a .las file from the viewer. Writes it to disk. TODO: Need to support .laz export, but the LASzip encoder is a pain to compile for Node. Maybe later. 
-    // For now, just export as .las. The viewer will convert the point cloud to 32-bit coords and write it as uncompressed LAS.
+    // Core writes the datasets it holds, edits and annotations included. Files from the database browser
+    // never reach Core, so they're converted here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
     const offExport = window.electronAPI.onFileExported(async (filePath) => {
       try {
         const current = fileSourceRef.current;
         if (!current) throw new Error('Load a point cloud before exporting.');
-        let exportSource = current;
-        if (typeof current === 'object' && !(current instanceof ArrayBuffer) && current.type === 'grpc') {
-          const buffer = await window.electronAPI.readFile(current.filePath);
-          if (!buffer) throw new Error('Could not read source file for export.');
-          const received = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-          exportSource = received.byteOffset === 0 && received.byteLength === received.buffer.byteLength
-            ? received.buffer
-            : received.buffer.slice(received.byteOffset, received.byteOffset + received.byteLength);
+        setExported(null);
+        if (isCoreSource(current)) {
+          await exportCoreDataset(filePath);
+        } else {
+          const bytes = await exportPointCloud(current, filePath);
+          const saved = await window.electronAPI.saveFile(filePath, bytes);
+          if (!saved) throw new Error('The file could not be written. Check the terminal for details.');
         }
-        const bytes = await exportPointCloud(exportSource, filePath);
-        const saved = await window.electronAPI.saveFile(filePath, bytes);
-        if (!saved) throw new Error('The file could not be written. Check the terminal for details.');
+        setExported(`Exported ${filePath.split(/[\\/]/).pop()}`);
       } catch (error) {
-        window.alert(`Export failed: ${error.message}`);
+        window.alert(`Export failed: ${cleanError(error)}`);
       }
     });
     

@@ -12,10 +12,12 @@ export type { GetDatasetRequest } from '../../generated/photonflight/application
 export type { GetAnnotationsRequest } from '../../generated/photonflight/application/v1/GetAnnotationsRequest';
 export type { StreamPointsRequest } from '../../generated/photonflight/application/v1/StreamPointsRequest';
 export type { Command } from '../../generated/photonflight/application/v1/Command';
+export type { ExportDatasetRequest } from '../../generated/photonflight/application/v1/ExportDatasetRequest';
 export type { CancelOperationRequest } from '../../generated/photonflight/application/v1/CancelOperationRequest';
 export type { ListProcessorsRequest } from '../../generated/photonflight/application/v1/ListProcessorsRequest';
 export type { CoreStatus__Output as CoreStatus } from '../../generated/photonflight/application/v1/CoreStatus';
 export type { LoadDatasetResponse__Output as LoadDatasetResponse } from '../../generated/photonflight/application/v1/LoadDatasetResponse';
+export type { ExportDatasetResponse__Output as ExportDatasetResponse } from '../../generated/photonflight/application/v1/ExportDatasetResponse';
 export type { UnloadDatasetResponse__Output as UnloadDatasetResponse } from '../../generated/photonflight/application/v1/UnloadDatasetResponse';
 export type { ShutdownResponse__Output as ShutdownResponse } from '../../generated/photonflight/application/v1/ShutdownResponse';
 export type { GetAnnotationsResponse__Output as GetAnnotationsResponse } from '../../generated/photonflight/application/v1/GetAnnotationsResponse';

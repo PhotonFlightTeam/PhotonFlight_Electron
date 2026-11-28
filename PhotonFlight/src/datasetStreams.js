@@ -1,7 +1,7 @@
 const FINISHED_WITH_ERROR = new Set(['OPERATION_STATE_FAILED', 'OPERATION_STATE_CANCELLED']);
 const abortError = () => Object.assign(new Error('Cancelled'), { name: 'AbortError' });
 
-export function loadDataset({ client, events, filePath, signal }) {
+function runOperation({ client, events, signal, start, finished, recovered, failure }) {
   return new Promise((resolve, reject) => {
     let operationId = null;
     let settled = false;
@@ -19,10 +19,10 @@ export function loadDataset({ client, events, filePath, signal }) {
     const checkOperation = async (snapshot) => {
       try {
         const operation = await client.getOperation({ operation_id: operationId });
-        if (operation.state === 'OPERATION_STATE_SUCCEEDED' && snapshot.active_dataset) {
-          finish(resolve, snapshot.active_dataset);
-        } else if (FINISHED_WITH_ERROR.has(operation.state)) {
-          finish(reject, new Error(operation.error?.message || operation.message || 'Dataset import failed'));
+        const result = operation.state === 'OPERATION_STATE_SUCCEEDED' ? recovered(snapshot, operation) : null;
+        if (result) finish(resolve, result);
+        else if (FINISHED_WITH_ERROR.has(operation.state)) {
+          finish(reject, new Error(operation.error?.message || operation.message || failure));
         }
       } catch (error) {
         finish(reject, error);
@@ -30,12 +30,13 @@ export function loadDataset({ client, events, filePath, signal }) {
     };
 
     const handle = (event) => {
-      if (event.payload === 'dataset_loaded' && event.dataset_loaded?.operation_id === operationId) {
-        finish(resolve, event.dataset_loaded.dataset);
+      const result = finished(event, operationId);
+      if (result) {
+        finish(resolve, result);
       } else if (event.payload === 'operation_progress' && event.operation_progress?.operation?.id === operationId) {
         const operation = event.operation_progress.operation;
         if (FINISHED_WITH_ERROR.has(operation.state)) {
-          finish(reject, new Error(operation.error?.message || operation.message || 'Dataset import failed'));
+          finish(reject, new Error(operation.error?.message || operation.message || failure));
         }
       } else if (event.payload === 'core_snapshot') {
         void checkOperation(event.core_snapshot);
@@ -52,12 +53,38 @@ export function loadDataset({ client, events, filePath, signal }) {
     signal?.addEventListener('abort', onAbort, { once: true });
     events.on('event', onEvent);
 
-    client.loadDataSet(filePath).then(({ operation }) => {
+    start().then(({ operation }) => {
       if (settled) return;
-      if (!operation?.id) throw new Error('PhotonCore did not return a load operation ID.');
+      if (!operation?.id) throw new Error('PhotonCore did not return an operation ID.');
       operationId = operation.id;
       for (const event of early.splice(0)) handle(event);
     }).catch((error) => finish(reject, error));
+  });
+}
+
+/** Imports a file into Core; resolves with the loaded dataset. */
+export function loadDataset({ client, events, filePath, signal }) {
+  return runOperation({
+    client, events, signal,
+    start: () => client.loadDataSet(filePath),
+    finished: (event, operationId) => event.payload === 'dataset_loaded'
+      && event.dataset_loaded?.operation_id === operationId && event.dataset_loaded.dataset,
+    recovered: (snapshot) => snapshot.active_dataset,
+    failure: 'Dataset import failed',
+  });
+}
+
+/** Has Core write a dataset revision to a file; resolves with the finished operation. */
+export function exportDataset({ client, events, datasetId, expectedRevision, filePath }) {
+  return runOperation({
+    client, events,
+    start: () => client.exportDataset({ datasetId, expectedRevision, filePath }),
+    finished: (event, operationId) => {
+      const operation = event.payload === 'operation_progress' && event.operation_progress?.operation;
+      return operation && operation.id === operationId && operation.state === 'OPERATION_STATE_SUCCEEDED' && operation;
+    },
+    recovered: (_snapshot, operation) => operation,
+    failure: 'Export failed',
   });
 }
 

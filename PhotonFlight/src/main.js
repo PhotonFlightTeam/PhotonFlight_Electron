@@ -12,7 +12,7 @@ import { setupApplicationMenu } from './applicationMenu';
 import { coreProtoRoot } from './grpc/client';
 import { CoreConnection } from './grpc/coreConnection';
 import { CoreEventBridge } from './grpc/coreEvents';
-import { loadDataset, streamDataset } from './datasetStreams';
+import { exportDataset, loadDataset, streamDataset } from './datasetStreams';
  
 
 const coreSupervisor = new CoreSupervisor({
@@ -240,6 +240,11 @@ app.whenReady().then(() => {
     (request) => isEdit(request) && isId(request.annotationId),
     (client, { datasetId, expectedRevision, annotationId }) =>
       client.removeAnnotation({ datasetId, expectedRevision, annotationId }));
+  // Resolves when Core has finished writing the file
+  handleCore('core:export-dataset',
+    (request) => isEdit(request) && isId(request.filePath),
+    (client, { datasetId, expectedRevision, filePath }) =>
+      exportDataset({ client, events: coreEvents, datasetId, expectedRevision, filePath }));
   handleCore('core:set-plugin-enabled',
     (request) => isRequest(request) && isId(request.pluginId) && typeof request.enabled === 'boolean',
     (client, { pluginId, enabled }) => client.setPluginEnabled({ pluginId, enabled }));
