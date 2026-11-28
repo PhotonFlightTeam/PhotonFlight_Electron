@@ -1,11 +1,18 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import TextField from '@mui/material/TextField';
 import Button from '@mui/material/Button';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Avatar from '@mui/material/Avatar';
+import Dialog from '@mui/material/Dialog';
+import DialogActions from '@mui/material/DialogActions';
+import DialogContent from '@mui/material/DialogContent';
+import DialogContentText from '@mui/material/DialogContentText';
+import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
+import LinearProgress from '@mui/material/LinearProgress';
 import CloseIcon from '@mui/icons-material/Close';
+import useStore from '../useStore';
 import '../css/pluginLibrary.css';
 
 // Plugin icon: falls back to the first letter of the name when there's no image
@@ -15,59 +22,218 @@ export const PluginIcon = ({ plugin, className }) => (
     </Avatar>
 );
 
-// Electron prefixes errors thrown in main with "Error invoking remote method ..."
+// Electron prefixes errors thrown in main with "Error invoking remote method ..."; gRPC adds its
+// status code ("10 ABORTED: ...").
 const cleanError = (err) =>
-    err.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
+    err.message
+        .replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+        .replace(/^\d+ [A-Z_]+: /, '');
 
-// Installed plugins + actions. Shared by the side panel and the details panel.
+const isRunning = (operation) =>
+    operation?.state === 'OPERATION_STATE_QUEUED' || operation?.state === 'OPERATION_STATE_RUNNING';
+
+// Core's own processors ("core" is the plugin ID Core gives them) get a card too, without a toggle.
+const CORE_PLUGIN = { id: 'core', name: 'PhotonCore', version: '', enabled: true, active: true, builtIn: true };
+
+// Core's plugins + actions. Shared by the side panel and the details panel. The list itself lives
+// in the store, where corePlugins.js keeps it equal to Core's.
 export function usePlugins() {
-    const [plugins, setPlugins] = useState([]);
+    const corePlugins = useStore((state) => state.plugins);
+    const hasBuiltIns = useStore((state) => state.processors.some(p => p.plugin_id === CORE_PLUGIN.id));
+    const pluginsImported = useStore((state) => state.pluginsImported);
     const [error, setError] = useState(null);
 
-    const refresh = useCallback(async () => {
+    const plugins = useMemo(
+        () => (hasBuiltIns ? [CORE_PLUGIN, ...corePlugins] : corePlugins), [hasBuiltIns, corePlugins]);
+
+    // Plugins > Add Plugin... imports from the native menu
+    useEffect(() => {
         if (!window.electronAPI) return;
-        setPlugins(await window.electronAPI.listCorePlugins());
+        return window.electronAPI.onPluginsChanged(() => useStore.setState({ pluginsImported: true }));
     }, []);
 
-    // Load once, then reload whenever main says plugins changed (Plugins > Import...)
-    useEffect(() => {
-        refresh();
-        if (!window.electronAPI) return;
-        return window.electronAPI.onPluginsChanged(refresh);
-    }, [refresh]);
-
-    // Runs a plugin action, shows any error, then refreshes the list
+    // Runs a plugin action and shows any error
     const run = async (action) => {
         try {
             setError(null);
             return await action();
         } catch (err) {
             setError(cleanError(err));
-        } finally {
-            await refresh();
         }
     };
 
     return {
         plugins,
         error,
-        importPlugin: () => run(() => window.electronAPI.importPlugin()),
-        setPluginEnabled: (id, enabled) => run(() => window.electronAPI.setPluginEnabled(id, enabled)),
+        // Core fixes its loaded plugins at startup: "active" is what's loaded now, "enabled" is next time
+        restartRequired: pluginsImported || corePlugins.some(p => p.enabled !== p.active),
+        importPlugin: () => run(async () => {
+            if (await window.electronAPI.importPlugin()) useStore.setState({ pluginsImported: true });
+        }),
+        setPluginEnabled: (pluginId, enabled) =>
+            run(() => window.electronAPI.core.setPluginEnabled({ pluginId, enabled })),
+        runProcessor: (processorId) => run(async () => {
+            const { coreDataset } = useStore.getState();
+            if (!coreDataset) throw new Error('Import a point cloud first.');
+            const result = await window.electronAPI.core.runProcessor({
+                processorId, datasetId: coreDataset.id, expectedRevision: coreDataset.revision,
+            });
+            const { operation } = result.run_processor;
+            useStore.setState(({ processorRuns, operations }) => ({
+                processorRuns: { ...processorRuns, [processorId]: operation.id },
+                // Progress events can arrive before this result, and they are newer.
+                operations: { [operation.id]: operation, ...operations },
+            }));
+        }),
+        cancelOperation: (operationId) => run(() => window.electronAPI.core.cancelOperation(operationId)),
+        restartCore: () => run(() => window.electronAPI.core.restart()),
     };
 }
 
-export function PluginSidebar({ plugins, selectedId, onSelect, onClose, onImport, error }) {
+const pluginStatus = (plugin) => {
+    if (plugin.enabled !== plugin.active) return plugin.enabled ? 'Enabled after restart' : 'Disabled after restart';
+    return plugin.enabled ? '' : 'Disabled';
+};
+
+// Shown while Core's loaded plugins differ from what is installed or enabled
+function RestartPrompt({ onRestart }) {
+    const [confirming, setConfirming] = useState(false);
+    const [restarting, setRestarting] = useState(false);
+    const hasDataset = useStore((state) => state.coreDataset !== null);
+
+    const restart = async () => {
+        setConfirming(false);
+        setRestarting(true);
+        await onRestart();
+        setRestarting(false);
+    };
+
+    return (
+        <div className="plugin-restart" role="status">
+            <span>Restart PhotonCore to apply plugin changes.</span>
+            <Button
+                size="small"
+                variant="contained"
+                disabled={restarting}
+                onClick={() => (hasDataset ? setConfirming(true) : restart())}>
+                {restarting ? 'Restarting...' : 'Restart'}
+            </Button>
+            <Dialog open={confirming} onClose={() => setConfirming(false)}>
+                <DialogTitle>Restart PhotonCore?</DialogTitle>
+                <DialogContent>
+                    <DialogContentText>
+                        The open point cloud will be unloaded from PhotonCore, along with any processor
+                        edits and annotations. Import the file again afterwards to keep working on it.
+                    </DialogContentText>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirming(false)}>Not now</Button>
+                    <Button onClick={restart} color="warning">Restart</Button>
+                </DialogActions>
+            </Dialog>
+        </div>
+    );
+}
+
+function OperationStatus({ operation, onCancel }) {
+    const running = isRunning(operation);
+    const failed = operation.state === 'OPERATION_STATE_FAILED';
+    return (
+        <div className="plugin-operation">
+            {running && (
+                <LinearProgress
+                    aria-label={operation.message || 'Processor progress'}
+                    variant={operation.progress > 0 ? 'determinate' : 'indeterminate'}
+                    value={Math.round(operation.progress * 100)} />
+            )}
+            <div className="plugin-operation-row">
+                <span className={failed ? 'plugin-operation-failed' : undefined}>
+                    {operation.message}
+                    {failed && operation.error?.message && `: ${operation.error.message}`}
+                </span>
+                {running && <Button size="small" onClick={() => onCancel(operation.id)}>Cancel</Button>}
+            </div>
+        </div>
+    );
+}
+
+function ProcessorList({ pluginId, onRun, onCancel }) {
+    const allProcessors = useStore((state) => state.processors);
+    const operations = useStore((state) => state.operations);
+    const processorRuns = useStore((state) => state.processorRuns);
+    const coreState = useStore((state) => state.coreState);
+    const coreDataset = useStore((state) => state.coreDataset);
+    const streaming = useStore((state) => state.coreStream.state === 'streaming');
+    const [starting, setStarting] = useState(false);
+
+    const processors = allProcessors.filter(p => p.plugin_id === pluginId);
+    if (processors.length === 0) return null;
+
+    // After a window reload, Core can still be busy with a run this window has no record of
+    const ownIds = new Set(Object.values(processorRuns));
+    const otherRun = !starting && coreState === 'CORE_STATE_PROCESSING'
+        && Object.values(operations).find(op => isRunning(op) && !ownIds.has(op.id));
+    const ready = coreState === 'CORE_STATE_READY' && coreDataset !== null && !streaming && !starting;
+
+    const start = async (processorId) => {
+        setStarting(true);
+        await onRun(processorId);
+        setStarting(false);
+    };
+
+    return (
+        <>
+            <h3>Processors</h3>
+            {coreState === null && <p>PhotonCore is not running.</p>}
+            {coreState !== null && coreDataset === null && <p>Import a point cloud to run a processor.</p>}
+            {otherRun && <OperationStatus operation={otherRun} onCancel={onCancel} />}
+            {processors.map(processor => {
+                const operation = operations[processorRuns[processor.id]];
+                return (
+                    <div key={processor.id} className="plugin-processor">
+                        <div className="plugin-processor-row">
+                            <div>
+                                <div className="plugin-card-name">{processor.name}</div>
+                                <div className="plugin-processor-desc">{processor.description}</div>
+                            </div>
+                            <Button
+                                size="small"
+                                variant="contained"
+                                disabled={!ready}
+                                aria-label={`Run ${processor.name}`}
+                                onClick={() => start(processor.id)}>
+                                Run
+                            </Button>
+                        </div>
+                        {operation && <OperationStatus operation={operation} onCancel={onCancel} />}
+                    </div>
+                );
+            })}
+        </>
+    );
+}
+
+export function PluginSidebar({ plugins, selectedId, onSelect, onClose, onImport, restartRequired, onRestart, error }) {
+    const processors = useStore((state) => state.processors);
+    const coreState = useStore((state) => state.coreState);
     const [search, setSearch] = useState('');
     const [addMenuAnchor, setAddMenuAnchor] = useState(null);
 
+    const processorsOf = (plugin) => processors.filter(p => p.plugin_id === plugin.id);
     const query = search.trim().toLowerCase();
-    const filtered = plugins.filter(p =>
-        [p.name, p.author, p.description].some(field => field.toLowerCase().includes(query))
+    const filtered = plugins.filter(plugin =>
+        [plugin.name, plugin.id, ...processorsOf(plugin).flatMap(p => [p.name, p.description])]
+            .some(field => field?.toLowerCase().includes(query))
     );
 
     const handleAddFromDevice = () => {
         setAddMenuAnchor(null);
         onImport();
+    };
+
+    const emptyMessage = () => {
+        if (plugins.length > 0) return 'No matches.';
+        return coreState === null ? 'PhotonCore is not running.' : 'No plugins installed.';
     };
 
     return (
@@ -89,13 +255,10 @@ export function PluginSidebar({ plugins, selectedId, onSelect, onClose, onImport
             </div>
 
             {error && <div className="plugin-error">{error}</div>}
+            {restartRequired && <RestartPrompt onRestart={onRestart} />}
 
             <div className="plugin-list">
-                {filtered.length === 0 && (
-                    <div className="plugin-empty">
-                        {plugins.length === 0 ? 'No plugins installed.' : 'No matches.'}
-                    </div>
-                )}
+                {filtered.length === 0 && <div className="plugin-empty">{emptyMessage()}</div>}
 
                 {filtered.map(plugin => (
                     <div
@@ -105,11 +268,10 @@ export function PluginSidebar({ plugins, selectedId, onSelect, onClose, onImport
                         <PluginIcon plugin={plugin} className="plugin-icon-small" />
                         <div className="plugin-card-text">
                             <div className="plugin-card-name">{plugin.name}</div>
-                            <div className="plugin-card-desc">{plugin.description}</div>
-                            <div className="plugin-card-author">
-                                {plugin.author}
-                                {!plugin.enabled && <span className="plugin-card-badge"> · Disabled</span>}
+                            <div className="plugin-card-desc">
+                                {processorsOf(plugin).map(p => p.name).join(', ')}
                             </div>
+                            <div className="plugin-card-badge">{pluginStatus(plugin)}</div>
                         </div>
                     </div>
                 ))}
@@ -131,7 +293,8 @@ export function PluginSidebar({ plugins, selectedId, onSelect, onClose, onImport
     );
 }
 
-export function PluginDetails({ plugin, onClose, onToggle, error }) {
+export function PluginDetails({ plugin, onClose, onToggle, onRun, onCancel, error }) {
+    const ready = useStore((state) => state.coreState === 'CORE_STATE_READY');
     return (
         <section className="plugin-details">
             <IconButton className="plugin-details-close" onClick={onClose} aria-label="Close plugin details">
@@ -147,20 +310,23 @@ export function PluginDetails({ plugin, onClose, onToggle, error }) {
                         {plugin.name}
                         {plugin.version && <span className="plugin-version">v{plugin.version}</span>}
                     </div>
-                    <div className="plugin-details-author">{plugin.author}</div>
-                    <div className="plugin-details-actions">
-                        <Button
-                            size="small"
-                            variant={plugin.enabled ? 'outlined' : 'contained'}
-                            onClick={() => onToggle(plugin.id, !plugin.enabled)}>
-                            {plugin.enabled ? 'Disable' : 'Enable'}
-                        </Button>
-                    </div>
+                    <div className="plugin-details-id">{plugin.id}</div>
+                    {!plugin.builtIn && (
+                        <div className="plugin-details-actions">
+                            <Button
+                                size="small"
+                                variant={plugin.enabled ? 'outlined' : 'contained'}
+                                disabled={!ready}
+                                onClick={() => onToggle(plugin.id, !plugin.enabled)}>
+                                {plugin.enabled ? 'Disable' : 'Enable'}
+                            </Button>
+                            <span className="plugin-card-badge">{pluginStatus(plugin)}</span>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            <h3>Description</h3>
-            <p>{plugin.description || 'No description provided.'}</p>
+            <ProcessorList pluginId={plugin.id} onRun={onRun} onCancel={onCancel} />
         </section>
     );
 }

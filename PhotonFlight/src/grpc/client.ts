@@ -99,6 +99,12 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
       parameters,
     },
   });
+  // Takes effect at Core's next startup; Plugin.active says what is loaded now.
+  const setPluginEnabled = ({ pluginId, enabled }: { pluginId: string; enabled: boolean }) => executeCommand({
+    request_id: randomUUID(),
+    payload: 'set_plugin_enabled',
+    set_plugin_enabled: { plugin_id: pluginId, enabled },
+  });
   const cancelOperation = (operationId: string) =>
     unary<CancelOperationRequest, Operation>(control, 'CancelOperation', { operation_id: operationId });
   const listProcessors = () =>
@@ -114,7 +120,7 @@ export function createCoreRpcClient({ host, port, protoRoot }: { host: string; p
   return {
     control, points, waitForReady, getStatus, shutdown, loadDataSet, unloadDataset, executeCommand,
     subscribeEvents, close, getOperation, getDataSet, getAnnotations, streamPoints,
-    runProcessor, cancelOperation, listProcessors,
+    runProcessor, setPluginEnabled, cancelOperation, listProcessors,
   };
 }
 

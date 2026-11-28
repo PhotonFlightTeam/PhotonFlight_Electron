@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     getAnnotations: (request) => ipcRenderer.invoke('core:get-annotations', request),
     listProcessors: () => ipcRenderer.invoke('core:list-processors'),
     runProcessor: (request) => ipcRenderer.invoke('core:run-processor', request),
+    // { pluginId, enabled }; applied when Core next starts
+    setPluginEnabled: (request) => ipcRenderer.invoke('core:set-plugin-enabled', request),
     cancelOperation: (operationId) => ipcRenderer.invoke('core:cancel-operation', operationId),
     onPointStreamStart: (callback) => {
       const handler = (_event, data) => callback(data);
@@ -113,6 +115,4 @@ contextBridge.exposeInMainWorld('electronAPI', {
 },
 
 // Plugin management (check pluginManager.js for details)
-listCorePlugins: () => ipcRenderer.invoke('plugins:list-core'),
-importPlugin: () => ipcRenderer.invoke('plugins:import-core'),
-setPluginEnabled: (id, enabled) => ipcRenderer.invoke('plugins:set-enabled', id, enabled)});
+importPlugin: () => ipcRenderer.invoke('plugins:import-core')});

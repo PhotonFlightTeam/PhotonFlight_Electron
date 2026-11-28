@@ -229,6 +229,9 @@ app.whenReady().then(() => {
       && isRevision(request.expectedRevision) && isParameters(request.parameters),
     (client, { processorId, datasetId, expectedRevision, parameters }) =>
       client.runProcessor({ processorId, datasetId, expectedRevision, parameters }));
+  handleCore('core:set-plugin-enabled',
+    (request) => isRequest(request) && isId(request.pluginId) && typeof request.enabled === 'boolean',
+    (client, { pluginId, enabled }) => client.setPluginEnabled({ pluginId, enabled }));
 
   // One point stream at a time: starting another (or core:cancel-point-stream) aborts the active one.
   // Every message to the renderer carries the streamId the starting call resolves with.

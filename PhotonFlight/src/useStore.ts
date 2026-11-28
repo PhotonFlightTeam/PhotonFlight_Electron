@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import * as THREE from 'three';
-import type  { Plugin } from "./grpc/generated/photonflight/application/v1/Plugin"
+import type { CoreState } from './grpc/generated/photonflight/application/v1/CoreState';
 import type { Dataset__Output as Dataset } from './grpc/generated/photonflight/application/v1/Dataset';
+import type { Operation__Output as Operation } from './grpc/generated/photonflight/application/v1/Operation';
+import type { Plugin__Output as Plugin } from './grpc/generated/photonflight/application/v1/Plugin';
+import type { Processor__Output as Processor } from './grpc/generated/photonflight/application/v1/Processor';
 
 // The last fully streamed revision of the Core dataset (see coreDataset.js).
 export interface CorePoints {
@@ -29,18 +32,23 @@ interface State {
   bounds: THREE.Box3 | null;
   activeNavItem: ActiveNavItem;
   controlMode: ControlMode;
-  pluginList: Plugin[] | []
+  // Mirrors of Core's state, kept current by corePlugins.js
+  coreState: CoreState | null; // null while Core is not connected
+  plugins: Plugin[];
+  processors: Processor[];
+  operations: Record<string, Operation>;
+  // The last run started from this window: processor ID -> operation ID
+  processorRuns: Record<string, string>;
+  // A plugin JAR was added since Core started, so it isn't loaded yet
+  pluginsImported: boolean;
   coreDataset: Dataset | null;
   corePoints: CorePoints | null;
   coreStream: { state: 'idle' | 'streaming' | 'error'; error: string | null };
 
 
-  setPositions: (postions: Float32Array) => void
+  setPositions: (positions: Float32Array) => void
   setActiveNavItem: (item: ActiveNavItem) => void;
   setControlMode: (mode: ControlMode) => void;
-  getPluginList: () => Promise<void>;
-  togglePlugin: (enabledPlugin: Plugin) => void 
-  refreshPlugins: () => void;
 }
 
 // Point colors are not kept here: the dataset's RGB lives in PhotonCore (corePoints.colors is
@@ -57,7 +65,12 @@ const useStore = create<State>()((set, get) => ({
   bounds: null,
   activeNavItem: null,
   controlMode: 'position',
-  pluginList: [],
+  coreState: null,
+  plugins: [],
+  processors: [],
+  operations: {},
+  processorRuns: {},
+  pluginsImported: false,
   coreDataset: null,
   corePoints: null,
   coreStream: { state: 'idle', error: null },
@@ -66,36 +79,6 @@ const useStore = create<State>()((set, get) => ({
 
   setActiveNavItem: (activeNavItem) => set({ activeNavItem }),
   setControlMode: (controlMode) => set({ controlMode }),
-
-  // Scans the core's plugins dir (via main process) and appends plugins not already in the list
-  // restart jvm? (prototype)
-  // call shutdown -> 
-  getPluginList: async () => {
-    const found: Plugin[] = await (window as unknown as {
-      electronAPI: { listCorePlugins: () => Promise<Plugin[]> };
-    }).electronAPI.listCorePlugins();
-    const known = new Set(get().pluginList.map((plugin) => plugin.id));
-    const added = found.filter((plugin) => !known.has(plugin.id));
-    if (added.length === 0) return;
-    set((state) => ({ pluginList: [...state.pluginList, ...added] }));
-  },
-
-  // iterate and flip the plugins state in the list of plugins
-  // finish this execute command!
-togglePlugin: async (target: Plugin) => {
-  await (window as unknown as {
-    electronAPI: { core: { executeCommand: () => Promise<unknown> } };
-  })//.electronAPI.core.executeCommand({} : PluginState)
-  set((state) => ({
-    pluginList: state.pluginList.map((plugin) =>
-      plugin.id === target.id ? { ...plugin, enabled: !plugin.enabled } : plugin
-    ),
-  }));
-},
-
-refreshPlugins: () => {
-  get().getPluginList()
-},
 
   setPositions: (positions) => {
     let newPositions = get().positions;

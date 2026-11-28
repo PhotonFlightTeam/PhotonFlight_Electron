@@ -23,11 +23,13 @@ import { usePointCloudTheme } from '../theme/pointCloudTheme';
 import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
 import { useCoreDataset } from '../coreDataset';
+import { useCorePlugins } from '../corePlugins';
 
 // Parent Wrapper providing the WebGL Viewport Context
 export default function LasViewer({ fileUrl: initialFileUrl }) {
   const { mode } = usePointCloudTheme();
   useCoreDataset(); // keeps the shown Core dataset current (restreams after edits)
+  useCorePlugins(); // mirrors Core's plugins, processors and operations
   const [active, setActive] = useState('color');
   const [fileSource, setFileSource] = useState(initialFileUrl);
   const [currentFile, setCurrentFile] = useState(null);
@@ -149,6 +151,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
           onSelect={setSelectedPluginId}
           onClose={() => setActiveNavItem(null)}
           onImport={handleImportPlugin}
+          restartRequired={pluginManager.restartRequired}
+          onRestart={pluginManager.restartCore}
           error={pluginManager.error} />
       )}
       {activeNavItem === 'navigation' && <Navigation />}
@@ -175,6 +179,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             plugin={selectedPlugin}
             onClose={() => setSelectedPluginId(null)}
             onToggle={pluginManager.setPluginEnabled}
+            onRun={pluginManager.runProcessor}
+            onCancel={pluginManager.cancelOperation}
             error={pluginManager.error} />
         )}
       </div>
