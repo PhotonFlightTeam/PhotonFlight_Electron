@@ -104,6 +104,7 @@ describe('PointCloudViewer', () => {
     });
 
     beforeEach(() => {
+      useStore.setState({ coreState: 'CORE_STATE_READY' });
       window.electronAPI = {
         core: {
           loadDatasetStream: vi.fn(() => new Promise(() => {})), // still streaming
@@ -167,6 +168,48 @@ describe('PointCloudViewer', () => {
       expect(container.querySelector('points')).toBeNull();
     });
 
+    it('clears the cloud when Core goes down and reloads the same file when it is back', async () => {
+      const { container } = render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
+      act(() => useStore.setState({ corePoints: corePoints('3', [0, 0, 0, 2, 2, 2]) }));
+      await waitFor(() => expect(container.querySelector('points')).toBeInTheDocument());
+
+      act(() => useStore.setState({ coreState: null }));
+      expect(container.querySelector('points')).toBeNull();
+      expect(useStore.getState().corePoints).toBeNull();
+      expect(window.electronAPI.core.cancelPointStream).toHaveBeenCalledTimes(1);
+      expect(window.electronAPI.core.loadDatasetStream).toHaveBeenCalledTimes(1);
+
+      act(() => useStore.setState({ coreState: 'CORE_STATE_READY' }));
+      expect(window.electronAPI.core.loadDatasetStream).toHaveBeenCalledTimes(2);
+      expect(window.electronAPI.core.loadDatasetStream).toHaveBeenLastCalledWith('C:/scans/cloud.laz');
+      act(() => useStore.setState({ corePoints: corePoints('1', [0, 0, 0, 2, 2, 2]) }));
+      await waitFor(() => expect(container.querySelector('points')).toBeInTheDocument());
+    });
+
+    it('does not reload while Core only changes between its running states', () => {
+      render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
+      act(() => useStore.setState({ coreState: 'CORE_STATE_PROCESSING' }));
+      act(() => useStore.setState({ coreState: 'CORE_STATE_READY' }));
+      expect(window.electronAPI.core.loadDatasetStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads a file imported while Core is down once, when Core is ready', () => {
+      useStore.setState({ coreState: null });
+      render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
+      expect(window.electronAPI.core.loadDatasetStream).not.toHaveBeenCalled();
+      act(() => useStore.setState({ coreState: 'CORE_STATE_READY' }));
+      expect(window.electronAPI.core.loadDatasetStream).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a failed reload in the store', async () => {
+      const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      window.electronAPI.core.loadDatasetStream.mockRejectedValue(new Error(
+        "Error invoking remote method 'core:load-dataset-stream': Error: 3 INVALID_ARGUMENT: File not found"));
+      render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
+      await waitFor(() => expect(useStore.getState().pointCloudError).toBe('File not found'));
+      logError.mockRestore();
+    });
+
     it('shows a stream error when nothing has been streamed yet', async () => {
       const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
       const { container } = render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
@@ -175,6 +218,16 @@ describe('PointCloudViewer', () => {
       expect(container.querySelector('points')).toBeNull();
       logError.mockRestore();
     });
+  });
+
+  it('keeps a file that does not come from Core when Core goes down', async () => {
+    useStore.setState({ coreState: 'CORE_STATE_READY' });
+    vi.mocked(load).mockResolvedValue({ attributes: { POSITION: { value: new Float32Array([0, 0, 0, 1, 1, 1]) } } });
+    const { container } = render(<PointCloudViewer fileUrl="cloud.laz" active="color" pointsRef={{ current: null }} />);
+    await waitFor(() => expect(container.querySelector('points')).toBeInTheDocument());
+    act(() => useStore.setState({ coreState: null }));
+    expect(container.querySelector('points')).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
   });
 
   it('renders nothing when no file is selected', () => {

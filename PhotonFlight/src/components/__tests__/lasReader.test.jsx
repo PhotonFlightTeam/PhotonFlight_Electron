@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LasViewer from '../lasReader';
 import useStore from '../../useStore';
@@ -125,6 +125,19 @@ describe('LasViewer', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Height' }));
     expect(screen.getByRole('combobox').closest('.viewer-area')).toBeNull();
     expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-active', 'height');
+  });
+
+  it('says it is waiting while Core is down with a Core file open, and shows load errors', () => {
+    useStore.setState({ coreState: 'CORE_STATE_READY', pointCloudError: null });
+    render(<LasViewer fileUrl={{ type: 'grpc', filePath: 'C:/scans/cloud.laz' }} />);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => useStore.setState({ coreState: null }));
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for PhotonCore...');
+
+    act(() => useStore.setState({ coreState: 'CORE_STATE_READY', pointCloudError: 'File not found' }));
+    expect(screen.getByRole('status')).toHaveTextContent('File not found');
+    act(() => useStore.setState({ coreState: null, pointCloudError: null }));
   });
 
   it('stores the active navigation item and opens the empty navigation sidebar', () => {
