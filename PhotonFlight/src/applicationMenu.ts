@@ -139,7 +139,6 @@ export function setupApplicationMenu(
               checked: themeMode === 'light',
               click: (_menuItem: MenuItem, baseWindow?: BaseWindow) => {
                 getWindow(baseWindow)?.webContents.send('theme-mode-changed', 'light');
-               // setAllPointCloudColors([0, 0.4, 1])
               },
             },
           ],

@@ -22,11 +22,13 @@ import PinTool from './Pin';
 import { usePointCloudTheme } from '../theme/pointCloudTheme';
 import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
+import { useCoreDataset } from '../coreDataset';
 
 // Parent Wrapper providing the WebGL Viewport Context
 export default function LasViewer({ fileUrl: initialFileUrl }) {
   const { mode } = usePointCloudTheme();
-  const [active, setActive] = useState('base');
+  useCoreDataset(); // keeps the shown Core dataset current (restreams after edits)
+  const [active, setActive] = useState('color');
   const [fileSource, setFileSource] = useState(initialFileUrl);
   const [currentFile, setCurrentFile] = useState(null);
   const [zoom, setZoom] = useState(180);
@@ -64,7 +66,7 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
         name: filePath.split(/[\\/]/).pop(),
         path: filePath,
       });
-      useStore.setState({ colors: null, positions: null, measures: null, pinpoints: null });
+      useStore.setState({ positions: null, measures: null, pinpoints: null });
     });
     // Export a .las file from the viewer. Writes it to disk. TODO: Need to support .laz export, but the LASzip encoder is a pain to compile for Node. Maybe later. 
     // For now, just export as .las. The viewer will convert the point cloud to 32-bit coords and write it as uncompressed LAS.
@@ -104,12 +106,11 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   const loadDatabaseFile = (arrayBuffer) => {
     setFileSource(arrayBuffer);
     setCurrentFile(null);
-    useStore.setState({ colors: null, positions: null, measures: null, pinpoints: null });
+    useStore.setState({ positions: null, measures: null, pinpoints: null });
   };
 
   const handleChange = (event) => {
-    setActive(event.target.value); 
-    useStore.setState({ colors: null }); // Reset colors to trigger re-render
+    setActive(event.target.value);
   };
 
     return (
@@ -189,7 +190,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             label="View Color"
             onChange={handleChange}>
 
-            <MenuItem value={'base'}>Base</MenuItem>
+            <MenuItem value={'color'}>Color</MenuItem>
+            <MenuItem value={'classification'}>Classification</MenuItem>
             <MenuItem value={'height'}>Height</MenuItem>
             <MenuItem value={'slope'}>Slope</MenuItem>
           </Select>

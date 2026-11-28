@@ -82,7 +82,6 @@ describe('LasViewer', () => {
       onPluginsChanged: vi.fn(() => vi.fn()),
     };
     useStore.setState({
-      colors: new Float32Array([1, 0, 0]),
       positions: new Float32Array([0, 0, 0]),
       activeNavItem: null,
     });
@@ -112,7 +111,7 @@ describe('LasViewer', () => {
     expect(screen.getByRole('slider', { name: 'Camera Zoom' })).toHaveAttribute('aria-valuenow', '200');
   });
 
-  it('switches active tools and clears cached colors on view changes', () => {
+  it('switches active tools and view modes', () => {
     render(<LasViewer fileUrl="initial.laz" />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Measure' }));
@@ -124,7 +123,6 @@ describe('LasViewer', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Height' }));
     expect(screen.getByRole('combobox').closest('.viewer-area')).toBeNull();
     expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-active', 'height');
-    expect(useStore.getState().colors).toBeNull();
   });
 
   it('stores the active navigation item and opens the empty navigation sidebar', () => {

@@ -1,14 +1,23 @@
 import { create } from 'zustand';
 import * as THREE from 'three';
 import type  { Plugin } from "./grpc/generated/photonflight/application/v1/Plugin"
-import type { PluginStateChanged } from './grpc/generated/photonflight/application/v1/PluginStateChanged';
+import type { Dataset__Output as Dataset } from './grpc/generated/photonflight/application/v1/Dataset';
+
+// The last fully streamed revision of the Core dataset (see coreDataset.js).
+export interface CorePoints {
+  datasetId: string;
+  revision: string;
+  positions: Float32Array; // xyz offsets from Dataset.origin; the viewer then centers them in place
+  colors: Uint8Array | null; // 8-bit RGB per point
+  intensities: Uint16Array | null;
+  classifications: Uint8Array | null; // LAS classification codes
+}
 
 
 type ActiveNavItem = 'plugins' | 'navigation' | null;
 type ControlMode = 'flight' | 'position';
 
 interface State {
-  colors: Float32Array | null;
   positions: Float32Array | null;
   measures: Array<number> | null;
   pinpoints: Array<number> | null;
@@ -21,9 +30,11 @@ interface State {
   activeNavItem: ActiveNavItem;
   controlMode: ControlMode;
   pluginList: Plugin[] | []
+  coreDataset: Dataset | null;
+  corePoints: CorePoints | null;
+  coreStream: { state: 'idle' | 'streaming' | 'error'; error: string | null };
 
 
-  setAllPointCloudColors: (rgb: [number, number, number]) => void;
   setPositions: (postions: Float32Array) => void
   setActiveNavItem: (item: ActiveNavItem) => void;
   setControlMode: (mode: ControlMode) => void;
@@ -32,12 +43,11 @@ interface State {
   refreshPlugins: () => void;
 }
 
-// State actions keep point-cloud color mutations in one place and give the
-// renderer a fresh array so React/Zustand consumers can observe the change.
+// Point colors are not kept here: the dataset's RGB lives in PhotonCore (corePoints.colors is
+// the last streamed copy), and the viewer derives its display colors from that.
 const useStore = create<State>()((set, get) => ({
   username: null,
   id: null,
-  colors: null,
   positions: null,
   measures: null,
   pinpoints: null,
@@ -48,6 +58,9 @@ const useStore = create<State>()((set, get) => ({
   activeNavItem: null,
   controlMode: 'position',
   pluginList: [],
+  coreDataset: null,
+  corePoints: null,
+  coreStream: { state: 'idle', error: null },
 
   
 
@@ -83,22 +96,6 @@ togglePlugin: async (target: Plugin) => {
 refreshPlugins: () => {
   get().getPluginList()
 },
-
-setAllPointCloudColors: ([red, green, blue]) => {
-    const currentColors = get().positions;
-    if (!currentColors) return;
-
-    const colors = currentColors.slice();
-    for (let i = 0; i < colors.length; i += 3) {
-      colors[i] = red;
-      colors[i + 1] = green;
-      colors[i + 2] = blue;
-    }
-
-    set((state) => ({
-       colors: colors
-    }))
-  },
 
   setPositions: (positions) => {
     let newPositions = get().positions;

@@ -1,6 +1,4 @@
-import * as THREE from 'three';
 import KDBush from 'kdbush';
-import useStore from '../useStore';
 
 type RgbMinMax = {
   min: [number, number, number];
@@ -47,6 +45,7 @@ function getSteepestSlopesIndexed(points: Float32Array, searchRadius = 0.25): Fl
   return steepestSlopes;
 }
 
+/** Display colors for the Slope view; like the other views, never stored as point data. */
 export function calculateSlopeMapColors(
   positions: Float32Array,
   rgbMinMax: RgbMinMax
@@ -62,14 +61,4 @@ export function calculateSlopeMapColors(
   }
 
   return colors;
-}
-
-export function applySlopeMapColor(
-  geo: THREE.BufferGeometry,
-  positions: Float32Array,
-  rgbMinMax: RgbMinMax
-): void {
-  const colors = calculateSlopeMapColors(positions, rgbMinMax);
-  useStore.setState({ colors });
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
