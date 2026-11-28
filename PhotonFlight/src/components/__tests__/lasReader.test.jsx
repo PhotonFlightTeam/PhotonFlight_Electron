@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LasViewer from '../lasReader';
 import useStore from '../../useStore';
+import { exportPointCloud } from '../lasExport';
 
 vi.mock('@react-three/fiber', () => ({
   Canvas: ({ children }) => <div data-testid="canvas">{children}</div>,
@@ -175,5 +176,45 @@ describe('LasViewer', () => {
 
     expect(unsubscribeImport).toHaveBeenCalledOnce();
     expect(unsubscribeExport).toHaveBeenCalledOnce();
+  });
+
+  it('has Core export the files it holds, without rewriting them here', async () => {
+    const exportDataset = vi.fn().mockResolvedValue({});
+    window.electronAPI.core = { exportDataset };
+    useStore.setState({ coreState: 'CORE_STATE_READY', coreDataset: { id: 'ds', revision: '4' }, coreStream: { state: 'idle', error: null } });
+    render(<LasViewer fileUrl={{ type: 'grpc', filePath: 'C:/scans/cloud.laz' }} />);
+
+    await act(() => callbacks.export('C:\\out\\new.las'));
+    expect(exportDataset).toHaveBeenCalledWith({ datasetId: 'ds', expectedRevision: '4', filePath: 'C:\\out\\new.las' });
+    expect(exportPointCloud).not.toHaveBeenCalled();
+    expect(window.electronAPI.saveFile).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Exported new.las');
+    useStore.setState({ coreState: null, coreDataset: null });
+  });
+
+  it('still converts files that Core does not hold', async () => {
+    const bytes = new Uint8Array([1]);
+    exportPointCloud.mockResolvedValue(bytes);
+    window.electronAPI.saveFile.mockResolvedValue(true);
+    render(<LasViewer fileUrl="initial.las" />);
+    await act(() => callbacks.export('C:/out/new.las'));
+    expect(exportPointCloud).toHaveBeenCalledWith('initial.las', 'C:/out/new.las');
+    expect(window.electronAPI.saveFile).toHaveBeenCalledWith('C:/out/new.las', bytes);
+  });
+
+  it('shows why an export failed, and progress while one runs', async () => {
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    window.electronAPI.core = { exportDataset: vi.fn().mockRejectedValue(
+      new Error("Error invoking remote method 'core:export-dataset': Error: Disk full")) };
+    useStore.setState({ coreState: 'CORE_STATE_READY', coreDataset: { id: 'ds', revision: '4' }, coreStream: { state: 'idle', error: null } });
+    render(<LasViewer fileUrl={{ type: 'grpc', filePath: 'C:/scans/cloud.laz' }} />);
+    await act(() => callbacks.export('C:/out/new.las'));
+    expect(alert).toHaveBeenCalledWith('Export failed: Disk full');
+
+    act(() => useStore.setState({ coreState: 'CORE_STATE_EXPORTING', operations: {
+      op: { id: 'op', state: 'OPERATION_STATE_RUNNING', message: 'Exporting new.las', progress: 0.42 } } }));
+    expect(screen.getByRole('status')).toHaveTextContent('Exporting new.las... 42%');
+    act(() => useStore.setState({ coreState: null, coreDataset: null, operations: {} }));
+    alert.mockRestore();
   });
 });
