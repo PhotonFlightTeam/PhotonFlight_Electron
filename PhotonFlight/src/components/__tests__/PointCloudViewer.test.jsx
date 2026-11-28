@@ -128,6 +128,19 @@ describe('PointCloudViewer', () => {
       expect(useStore.getState().positions).toBe(points.positions);
     });
 
+    it('keeps the total centering shift across rebuilds of the same points', async () => {
+      const source = corePoints('1', [10, 20, 30, 14, 24, 34]);
+      const view = (active) => <PointCloudViewer fileUrl={coreSource} active={active} pointsRef={{ current: null }} />;
+      const { rerender } = render(view('color'));
+      act(() => useStore.setState({ corePoints: source }));
+      await waitFor(() => expect(useStore.getState().viewCenter).toEqual([12, 22, 32]));
+
+      rerender(view('height'));
+      expect(useStore.getState().viewCenter).toEqual([12, 22, 32]);
+      act(() => useStore.setState({ corePoints: corePoints('2', [0, 0, 0, 2, 2, 2]) }));
+      await waitFor(() => expect(useStore.getState().viewCenter).toEqual([1, 1, 1]));
+    });
+
     it('swaps in a restreamed revision without reloading the file', async () => {
       const { container } = render(<PointCloudViewer fileUrl={coreSource} active="color" pointsRef={{ current: null }} />);
       act(() => useStore.setState({ corePoints: corePoints('1', [0, 0, 0, 2, 2, 2]) }));
