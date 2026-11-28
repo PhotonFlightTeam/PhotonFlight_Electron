@@ -40,7 +40,10 @@ vi.mock('../PluginLibrary', () => ({
     plugins: [],
     error: null,
     importPlugin: vi.fn(),
-    removePlugin: vi.fn(),
+    runProcessor: vi.fn(),
+    cancelOperation: vi.fn(),
+    restartCore: vi.fn(),
+    restartRequired: false,
     setPluginEnabled: vi.fn(),
   }),
   PluginSidebar: () => null,
@@ -78,7 +81,6 @@ describe('LasViewer', () => {
       onOpenPluginLibrary: vi.fn(() => unsubscribePluginLibrary),
       readFile: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
       saveFile: vi.fn().mockResolvedValue(undefined),
-      listPlugins: vi.fn().mockResolvedValue([]),
       onPluginsChanged: vi.fn(() => vi.fn()),
     };
     useStore.setState({
