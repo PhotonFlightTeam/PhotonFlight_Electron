@@ -53,24 +53,19 @@ async def upload_lidar(
         raise HTTPException(415, "File does not have a LAS/LAZ header.")
 
     file_format = extension.upper()
-    content_type = (
-        "application/vnd.las" if extension == "las"
-        else "application/vnd.laszip"
-    )
     sha256 = hashlib.sha256(data).hexdigest()
 
     try:
         with connection.transaction():
             row = connection.execute(
                 "CALL public.create_lidar_upload("
-                "%s, %s, %s, %s, %s, %s, %s, NULL)",
+                "%s, %s, %s, %s, %s, %s, NULL)",
                 (
                     user,
                     map_id,
                     filename,
                     file_format,
                     data,
-                    content_type,
                     sha256,
                 ),
             ).fetchone()
@@ -97,9 +92,11 @@ def download_lidar(
     user: int = Depends(get_current_user_id),
     connection: Connection = Depends(get_connection),
 ):
+    # set connection timeout cieling at a minute may change later, probably gonna change las in drone controls to laz.
+    connection.execute("SET statement_timeout = 600000")
     row = connection.execute(
         """
-        SELECT file_data, content_type
+        SELECT file_data, file_format
         FROM public.lidar_data
         WHERE lidar_id = %s
           AND file_data IS NOT NULL
@@ -116,5 +113,6 @@ def download_lidar(
 
     return Response(
         content=row["file_data"],
-        media_type=row["content_type"] or "application/octet-stream",
+        # needed to return something for download
+        media_type="application/octet-stream",
     )
