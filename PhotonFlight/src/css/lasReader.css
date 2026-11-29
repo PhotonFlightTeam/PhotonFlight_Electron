@@ -33,6 +33,10 @@
 	box-shadow: inset 0 0 100px rgba(71, 105, 128, 0.16);
 }
 
+.viewer-canvas {
+	isolation: isolate;
+}
+
 .las-viewer canvas {
 	position: relative;
 	z-index: 1;
