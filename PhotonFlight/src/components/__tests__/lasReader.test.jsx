@@ -68,6 +68,7 @@ describe('LasViewer', () => {
 
   beforeEach(() => {
     callbacks = {};
+    exportPointCloud.mockReset();
     unsubscribeImport = vi.fn();
     unsubscribeExport = vi.fn();
     unsubscribePluginLibrary = vi.fn();
@@ -154,6 +155,30 @@ describe('LasViewer', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for PhotonCore...'); // a Core source
     expect(browser.props.currentFile).toBeNull();
     expect(useStore.getState().measures).toBeNull();
+  });
+
+  it('falls back to its own viewer and exporter while Core has failed', async () => {
+    const bytes = new Uint8Array([1]);
+    exportPointCloud.mockResolvedValue(bytes);
+    window.electronAPI.saveFile.mockResolvedValue(true);
+    render(<LasViewer />);
+    act(() => useStore.setState({ coreState: null, coreConnection: { state: 'failed', error: 'Exited' } }));
+    expect(screen.getByRole('status')).toHaveTextContent('PhotonCore is not running.');
+
+    await act(async () => callbacks.import('C:/scans/local.las'));
+    expect(window.electronAPI.readFile).toHaveBeenCalledWith('C:/scans/local.las');
+    expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-file', '[object ArrayBuffer]');
+    expect(screen.queryByRole('status')).toBeNull();
+
+    exportPointCloud.mockClear();
+    await act(() => callbacks.export('C:/out/new.las'));
+    expect([...new Uint8Array(exportPointCloud.mock.calls[0][0])]).toEqual([1, 2, 3]);
+    expect(window.electronAPI.saveFile).toHaveBeenCalledWith('C:/out/new.las', bytes);
+
+    act(() => useStore.setState({ coreConnection: { state: 'connecting', error: null } }));
+    expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-file', 'C:/scans/local.las');
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for PhotonCore...');
+    act(() => useStore.setState({ coreConnection: { state: 'disconnected', error: null } }));
   });
 
   it('stores the active navigation item and opens the empty navigation sidebar', () => {
