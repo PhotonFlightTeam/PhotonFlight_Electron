@@ -239,6 +239,24 @@ describe('plugins panel', () => {
       expect(runButton()).toBeEnabled();
     });
 
+    it('folds the inputs when a plugin has several processors', () => {
+      const other = { ...highlight, id: 'example.other', name: 'Other' };
+      useStore.setState({ processors: [{ ...highlight, parameters: inputs }, other] });
+      const { unmount } = render(<Panel selected="example" />);
+      expect(screen.queryByLabelText('Count')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Settings of Other' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Settings of Height highlight' }));
+      fireEvent.change(screen.getByLabelText('Count'), { target: { value: '-1' } });
+      expect(screen.getByRole('button', { name: 'Settings of Height highlight' })).toBeDisabled();
+      fireEvent.change(screen.getByLabelText('Count'), { target: { value: '1' } });
+
+      unmount();
+      render(<Panel selected="example" />);
+      expect(screen.getByLabelText('Count')).toHaveValue('1');
+      fireEvent.click(screen.getByRole('button', { name: 'Settings of Height highlight' }));
+      expect(screen.queryByLabelText('Count')).toBeNull();
+    });
+
     it('keeps the values while the panel is closed', () => {
       const { unmount } = render(<Panel selected="example" />);
       fireEvent.change(screen.getByLabelText('Count'), { target: { value: '9' } });

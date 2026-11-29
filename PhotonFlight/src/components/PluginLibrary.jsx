@@ -12,6 +12,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import CloseIcon from '@mui/icons-material/Close';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import useStore from '../useStore';
 import { cleanError } from '../ipcError';
 import { parameterError, parameterValues } from '../processorParameters';
@@ -158,6 +160,7 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
     const operations = useStore((state) => state.operations);
     const processorRuns = useStore((state) => state.processorRuns);
     const processorParameters = useStore((state) => state.processorParameters);
+    const unfolded = useStore((state) => state.processorsUnfolded);
     const coreState = useStore((state) => state.coreState);
     const coreDataset = useStore((state) => state.coreDataset);
     const streaming = useStore((state) => state.coreStream.state === 'streaming');
@@ -186,6 +189,10 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
         processorParameters: others,
     }));
 
+    const toggle = (processorId) => useStore.setState(({ processorsUnfolded: all }) => ({
+        processorsUnfolded: { ...all, [processorId]: !all[processorId] },
+    }));
+
     return (
         <>
             <h3>Processors</h3>
@@ -198,6 +205,9 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
                 const edited = processorParameters[processor.id];
                 const values = parameterValues(parameters, edited);
                 const invalid = parameters.some(p => parameterError(p, values[p.key]) !== null);
+                // The inputs of several processors would make a long page. Hidden ones must not be why Run is disabled.
+                const foldable = processors.length > 1 && parameters.length > 0;
+                const shown = !foldable || invalid || !!unfolded[processor.id];
                 return (
                     <div key={processor.id} className="plugin-processor">
                         <div className="plugin-processor-row">
@@ -205,16 +215,29 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
                                 <div className="plugin-card-name">{processor.name}</div>
                                 <div className="plugin-processor-desc">{processor.description}</div>
                             </div>
-                            <Button
-                                size="small"
-                                variant="contained"
-                                disabled={!ready || invalid}
-                                aria-label={`Run ${processor.name}`}
-                                onClick={() => start(processor.id, values)}>
-                                Run
-                            </Button>
+                            <div className="plugin-processor-actions">
+                                {foldable && (
+                                    <Button
+                                        size="small"
+                                        disabled={invalid}
+                                        aria-expanded={shown}
+                                        aria-label={`Settings of ${processor.name}`}
+                                        endIcon={shown ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                                        onClick={() => toggle(processor.id)}>
+                                        Settings
+                                    </Button>
+                                )}
+                                <Button
+                                    size="small"
+                                    variant="contained"
+                                    disabled={!ready || invalid}
+                                    aria-label={`Run ${processor.name}`}
+                                    onClick={() => start(processor.id, values)}>
+                                    Run
+                                </Button>
+                            </div>
                         </div>
-                        {parameters.length > 0 && (
+                        {parameters.length > 0 && shown && (
                             <ProcessorParameters
                                 processor={processor}
                                 values={values}

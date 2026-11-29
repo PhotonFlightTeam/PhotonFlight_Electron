@@ -45,6 +45,7 @@ interface State {
   processorRuns: Record<string, string>;
   // Inputs the user changed from their defaults: processor ID -> parameter key -> value
   processorParameters: Record<string, Record<string, string>>;
+  processorsUnfolded: Record<string, boolean>; // whose inputs are shown, among several processors of a plugin
   // A plugin JAR was added since Core started, so it isn't loaded yet
   pluginsImported: boolean;
   coreDataset: Dataset | null;
@@ -82,6 +83,7 @@ const useStore = create<State>()((set, get) => ({
   operations: {},
   processorRuns: {},
   processorParameters: {},
+  processorsUnfolded: {},
   pluginsImported: false,
   coreDataset: null,
   corePoints: null,
