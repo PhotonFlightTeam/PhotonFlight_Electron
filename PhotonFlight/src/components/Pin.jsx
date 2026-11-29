@@ -119,8 +119,10 @@ export default function PinTool({ pointsRef, activeTool, fileUrl }) {
                         <meshStandardMaterial color="red" />
                     </mesh>
                     <Html position={position} center>
-                        <MapPin color="red" size={20} />
-                        {text && <span className="pin-text">{text}</span>}
+                        <span className="pin-marker">
+                            <MapPin color="red" size={20} />
+                            {text && <span className="pin-text">{text}</span>}
+                        </span>
                     </Html>
                 </React.Fragment>
             ))}

@@ -249,7 +249,23 @@
 	color: #102a43;
 }
 
+.pin-marker {
+	position: relative;
+	display: block;
+	width: 20px;
+	height: 20px;
+	transform: translateY(-8.33px);
+}
+
+.pin-marker svg {
+	display: block;
+}
+
 .pin-text {
+	position: absolute;
+	top: 100%;
+	left: 50%;
+	transform: translate(-50%, 4px);
 	padding: 1px 4px;
 	border-radius: 3px;
 	background: rgba(8, 23, 38, 0.85);
