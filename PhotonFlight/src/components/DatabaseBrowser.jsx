@@ -16,6 +16,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { cleanError } from '../ipcError';
 
 const API_URL = 'http://127.0.0.1:8000';
 const CLERK_JWT_TEMPLATE = 'photonflight';
@@ -241,14 +242,20 @@ export default function DatabaseBrowser({ currentFile, onLoadFile }) {
       if (!response.ok) {
         throw await getResponseError(response, 'Could not download lidar file');
       }
-      if (typeof onLoadFile !== 'function') {
+      if (typeof onLoadFile !== 'function' || typeof window.electronAPI?.saveDatabaseFile !== 'function') {
         throw new Error('The lidar viewer is not available to load this file.');
       }
 
-      onLoadFile(await response.arrayBuffer());
+      const filePath = await window.electronAPI.saveDatabaseFile({
+        name: file.file_location,
+        format: file.file_format,
+        sha256: file.sha256,
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      });
+      onLoadFile(filePath);
       setOpen(false);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : String(downloadError));
+      setError(downloadError instanceof Error ? cleanError(downloadError) : String(downloadError));
     } finally {
       setDownloadingId(null);
     }

@@ -53,7 +53,6 @@ export function setupApplicationMenu(
             const { canceled, filePath } = await dialog.showSaveDialog(window, {
               filters: [
                 { name: 'LAS File', extensions: ['las'] },
-                { name: 'LAZ File', extensions: ['laz'] },
               ],
             });
             if (!canceled && filePath) {

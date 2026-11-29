@@ -108,6 +108,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Request file system operations from main.js
   readFile: (filePath) => ipcRenderer.invoke('read-file', filePath),
   saveFile: (filePath, data) => ipcRenderer.invoke('save-file', filePath, data),
+  // { name, format, sha256, bytes (Uint8Array) }; resolves with the path of a temporary file
+  saveDatabaseFile: (file) => ipcRenderer.invoke('database:save-file', file),
   // Plugin menu events
 
   onOpenPluginLibrary: (callback) => { const handler = () => callback();

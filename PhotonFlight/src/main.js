@@ -13,6 +13,7 @@ import { coreProtoRoot } from './grpc/client';
 import { CoreConnection } from './grpc/coreConnection';
 import { CoreEventBridge } from './grpc/coreEvents';
 import { exportDataset, loadDataset, streamDataset } from './datasetStreams';
+import { DatabaseFiles } from './databaseFiles';
  
 
 const coreSupervisor = new CoreSupervisor({
@@ -52,6 +53,8 @@ coreSupervisor.on('log', ({ stream, text }) => {
 
 
 
+const databaseFiles = new DatabaseFiles({ root: path.join(app.getPath('userData'), 'database-files') });
+
 let themeMode = 'dark';
 let databaseMenuEnabled = false;
 
@@ -79,7 +82,7 @@ app.on('before-quit', (event) => {
   quitInProgress = true;
   coreEvents.dispose();
   coreConnection.dispose();
-  coreSupervisor.dispose().then(() => {
+  coreSupervisor.dispose().then(() => clerk.isPrimaryInstance && databaseFiles.clear()).then(() => {
     clerk.cleanup();
     quitAfterCoreStops = true;
     console.log("PhotonCore has successfully stopped")
@@ -180,8 +183,10 @@ const createWindow = () => {
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!clerk.isPrimaryInstance || started || quitInProgress || quitAfterCoreStops) return;
+  await databaseFiles.clear(); // left behind if the last session crashed
+  if (quitInProgress || quitAfterCoreStops) return;
   const assertCoreSender = (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || event.senderFrame !== event.sender.mainFrame) {
@@ -289,7 +294,24 @@ app.whenReady().then(() => {
   ipcMain.handle('core:load-dataset-stream', (event, filePath) => {
     assertCoreSender(event);
     if (!isId(filePath)) throw new Error('Invalid argument for core:load-dataset-stream.');
-    return runPointStream(event, (client, signal) => loadDataset({ client, events: coreEvents, filePath, signal }));
+    return runPointStream(event, async (client, signal) => {
+      const replaced = databaseFiles.replacedBy(filePath);
+      const dataset = await loadDataset({ client, events: coreEvents, filePath, signal });
+      await databaseFiles.remove(replaced);
+      return dataset;
+    });
+  });
+
+  // Keeps a file downloaded from the database on disk while it's open; resolves with its path.
+  const isOptionalString = (value) => value === null || value === undefined || typeof value === 'string';
+
+  ipcMain.handle('database:save-file', (event, file) => {
+    assertCoreSender(event);
+    if (!isRequest(file) || !(file.bytes instanceof Uint8Array)
+      || ![file.name, file.format, file.sha256].every(isOptionalString)) {
+      throw new Error('Invalid argument for database:save-file.');
+    }
+    return databaseFiles.save(file);
   });
 
   // Streams a revision of a dataset that Core already holds, e.g., after DatasetChanged.

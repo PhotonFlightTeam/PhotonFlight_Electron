@@ -27,7 +27,7 @@ const report = (edit) => {
     edit.catch((error) => useStore.setState({ pinError: cleanError(error) }));
 };
 
-// Pins of a Core dataset are Core's annotations. Files that Core doesn't hold (database browser)
+// Pins of a Core dataset are Core's annotations. Files that Core doesn't hold
 // keep their pins in the store, in viewer coordinates.
 export default function PinTool({ pointsRef, activeTool, fileUrl }) {
     // Get camera and WebGL from Three.js state

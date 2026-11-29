@@ -91,19 +91,23 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
     await pluginManager.importPlugin();
   };
 
+  const openFile = (filePath) => {
+    setFileSource({ type: 'grpc', filePath });
+    useStore.setState({ positions: null, measures: null, pinpoints: null });
+  };
+
   useEffect(() => {
     if (!window.electronAPI) return;
 
     const offImport = window.electronAPI.onFileImported((filePath) => {
-      setFileSource({ type: 'grpc', filePath });
+      openFile(filePath);
       setCurrentFile({
         name: filePath.split(/[\\/]/).pop(),
         path: filePath,
       });
-      useStore.setState({ positions: null, measures: null, pinpoints: null });
     });
-    // Core writes the datasets it holds, edits and annotations included. Files from the database browser
-    // never reach Core, so they're converted here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
+    // Core writes the datasets it holds, edits and annotations included. Any other source is converted
+    // here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
     const offExport = window.electronAPI.onFileExported(async (filePath) => {
       try {
         const current = fileSourceRef.current;
@@ -134,10 +138,9 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
     };
   }, []);
 
-  const loadDatabaseFile = (arrayBuffer) => {
-    setFileSource(arrayBuffer);
-    setCurrentFile(null);
-    useStore.setState({ positions: null, measures: null, pinpoints: null });
+  const loadDatabaseFile = (filePath) => {
+    openFile(filePath);
+    setCurrentFile(null); // it's already in the database
   };
 
   const handleChange = (event) => {
