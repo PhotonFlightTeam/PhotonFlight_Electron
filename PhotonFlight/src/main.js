@@ -9,9 +9,11 @@ import { storage } from '@clerk/electron/storage';
 import { CoreSupervisor, coreLaunchOptions } from './coreSupervisor';
 import { spawn } from 'node:child_process';
 import { setupApplicationMenu } from './applicationMenu';
-import { lazConverterOptions, convertLasToLaz } from './lazConverter';
 import { coreProtoRoot } from './grpc/client';
 import { CoreConnection } from './grpc/coreConnection';
+import { CoreEventBridge } from './grpc/coreEvents';
+import { exportDataset, loadDataset, streamDataset } from './datasetStreams';
+import { DatabaseFiles } from './databaseFiles';
  
 
 const coreSupervisor = new CoreSupervisor({
@@ -29,7 +31,18 @@ coreConnection.on('status', (status) => {
   } else if (status.state === 'failed') {
    console.error("PhotonCore is not ready!")
   }
-}); 
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send('core:connection-changed', status);
+  }
+});
+
+// One long-lived SubscribeEvents stream per Core session; each (re)open starts with a snapshot.
+const coreEvents = new CoreEventBridge({ connection: coreConnection });
+coreEvents.on('event', (coreEvent) => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send('core:event', coreEvent);
+  }
+});
 
 coreSupervisor.on('status', (status) => {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -43,17 +56,13 @@ coreSupervisor.on('log', ({ stream, text }) => {
 
 
 
+const databaseFiles = new DatabaseFiles({ root: path.join(app.getPath('userData'), 'database-files') });
+
 let themeMode = 'dark';
 let databaseMenuEnabled = false;
 
-const lazConverter = lazConverterOptions({
-  appPath: app.getAppPath(), resourcesPath: process.resourcesPath, isPackaged: app.isPackaged,
-  cacheRoot: app.getPath('userData'),
-});
-
 const refreshApplicationMenu = () => setupApplicationMenu(themeMode, {
   databaseMenuEnabled,
-  prepareImport: (filePath) => convertLasToLaz(filePath, lazConverter),
 }, controlMode);
 let controlMode = 'position';
 
@@ -74,8 +83,9 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (quitInProgress) return;
   quitInProgress = true;
+  coreEvents.dispose();
   coreConnection.dispose();
-  coreSupervisor.dispose().then(() => {
+  coreSupervisor.dispose().then(() => clerk.isPrimaryInstance && databaseFiles.clear()).then(() => {
     clerk.cleanup();
     quitAfterCoreStops = true;
     console.log("PhotonCore has successfully stopped")
@@ -176,8 +186,10 @@ const createWindow = () => {
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!clerk.isPrimaryInstance || started || quitInProgress || quitAfterCoreStops) return;
+  await databaseFiles.clear(); // left behind if the last session crashed
+  if (quitInProgress || quitAfterCoreStops) return;
   const assertCoreSender = (event) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || event.senderFrame !== event.sender.mainFrame) {
@@ -187,6 +199,10 @@ app.whenReady().then(() => {
   ipcMain.handle('core:get-status', (event) => {
     assertCoreSender(event);
     return coreConnection.getProcessStatus();
+  });
+  ipcMain.handle('core:get-connection', (event) => {
+    assertCoreSender(event);
+    return coreConnection.getConnectionStatus();
   });
   for (const action of ['start', 'stop', 'restart']) {
     ipcMain.handle(`core:${action}`, (event) => {
@@ -210,6 +226,115 @@ app.whenReady().then(() => {
   handleCore('core:get-operation', isRequest, (client, request) => client.getOperation(request));
   handleCore('core:get-dataset', isRequest, (client, request) => client.getDataSet(request));
   handleCore('core:get-annotations', isRequest, (client, request) => client.getAnnotations(request));
+  // The renderer calls this after attaching its listener to get a snapshot, then live events.
+  ipcMain.handle('core:resync-events', (event) => {
+    assertCoreSender(event);
+    coreEvents.resync();
+  });
+  handleCore('core:list-processors', () => true, (client) => client.listProcessors());
+  handleCore('core:cancel-operation', isId, (client, operationId) => client.cancelOperation(operationId));
+  const isRevision = (value) => typeof value === 'string' && /^\d+$/.test(value);
+  const isParameters = (value) => value === undefined
+    || (isRequest(value) && Object.values(value).every((entry) => typeof entry === 'string'));
+  handleCore('core:run-processor',
+    (request) => isRequest(request) && isId(request.processorId) && isId(request.datasetId)
+      && isRevision(request.expectedRevision) && isParameters(request.parameters),
+    (client, { processorId, datasetId, expectedRevision, parameters }) =>
+      client.runProcessor({ processorId, datasetId, expectedRevision, parameters }));
+  const isEdit = (request) => isRequest(request) && isId(request.datasetId) && isRevision(request.expectedRevision);
+  const isPosition = (value) => isRequest(value) && [value.x, value.y, value.z].every(Number.isFinite);
+  handleCore('core:add-annotation',
+    (request) => isEdit(request) && isPosition(request.position)
+      && (request.text === undefined || typeof request.text === 'string'),
+    (client, { datasetId, expectedRevision, position: { x, y, z }, text }) =>
+      client.addAnnotation({ datasetId, expectedRevision, position: { x, y, z }, text }));
+  handleCore('core:remove-annotation',
+    (request) => isEdit(request) && isId(request.annotationId),
+    (client, { datasetId, expectedRevision, annotationId }) =>
+      client.removeAnnotation({ datasetId, expectedRevision, annotationId }));
+  // Resolves when Core has finished writing the file
+  handleCore('core:export-dataset',
+    (request) => isEdit(request) && isId(request.filePath),
+    (client, { datasetId, expectedRevision, filePath }) =>
+      exportDataset({ client, events: coreEvents, datasetId, expectedRevision, filePath }));
+  handleCore('core:set-plugin-enabled',
+    (request) => isRequest(request) && isId(request.pluginId) && typeof request.enabled === 'boolean',
+    (client, { pluginId, enabled }) => client.setPluginEnabled({ pluginId, enabled }));
+
+  // One point stream at a time: starting another (or core:cancel-point-stream) aborts the active one.
+  // Every message to the renderer carries the streamId the starting call resolves with.
+  let nextStreamId = 0;
+  let activePointStream = null;
+
+  ipcMain.handle('core:cancel-point-stream', (event) => {
+    assertCoreSender(event);
+    activePointStream?.abort();
+  });
+
+  const runPointStream = async (event, produce) => {
+    activePointStream?.abort();
+    const controller = new AbortController();
+    activePointStream = controller;
+    const streamId = ++nextStreamId;
+    const send = (channel, payload) => {
+      if (controller.signal.aborted) return;
+      // A closed window can't receive the rest, so stop pulling points from Core.
+      if (event.sender.isDestroyed()) controller.abort();
+      else event.sender.send(channel, { streamId, ...payload });
+    };
+    try {
+      const client = await coreConnection.getClients();
+      if (controller.signal.aborted) return null;
+      const dataset = await produce(client, controller.signal);
+      if (!dataset || controller.signal.aborted) return null;
+      await streamDataset({ client, dataset, send, signal: controller.signal });
+      return controller.signal.aborted ? null : { streamId, dataset };
+    } catch (error) {
+      if (controller.signal.aborted || error?.name === 'AbortError') return null;
+      throw error;
+    } finally {
+      if (activePointStream === controller) activePointStream = null;
+    }
+  };
+
+  // Imports a file into Core, then streams the loaded revision.
+  ipcMain.handle('core:load-dataset-stream', (event, filePath) => {
+    assertCoreSender(event);
+    if (!isId(filePath)) throw new Error('Invalid argument for core:load-dataset-stream.');
+    return runPointStream(event, async (client, signal) => {
+      const replaced = databaseFiles.replacedBy(filePath);
+      const dataset = await loadDataset({ client, events: coreEvents, filePath, signal });
+      await databaseFiles.remove(replaced);
+      return dataset;
+    });
+  });
+
+  // Keeps a file downloaded from the database on disk while it's open; resolves with its path.
+  const isOptionalString = (value) => value === null || value === undefined || typeof value === 'string';
+
+  ipcMain.handle('database:save-file', (event, file) => {
+    assertCoreSender(event);
+    if (!isRequest(file) || !(file.bytes instanceof Uint8Array)
+      || ![file.name, file.format, file.sha256].every(isOptionalString)) {
+      throw new Error('Invalid argument for database:save-file.');
+    }
+    return databaseFiles.save(file);
+  });
+
+  // Streams a revision of a dataset that Core already holds, e.g., after DatasetChanged.
+  ipcMain.handle('core:stream-dataset', (event, request) => {
+    assertCoreSender(event);
+    if (!isRequest(request) || !isId(request.datasetId) || !isRevision(request.revision)) {
+      throw new Error('Invalid argument for core:stream-dataset.');
+    }
+    return runPointStream(event, async (client) => {
+      const dataset = await client.getDataSet({ dataset_id: request.datasetId });
+      if (dataset.revision !== request.revision) {
+        throw new Error(`Dataset revision ${request.revision} is no longer current (now ${dataset.revision}).`);
+      }
+      return dataset;
+    });
+  });
   
   // Setup File System IPC handlers for Read/Write Processes
   ipcMain.handle('read-file', async (event, filePath) => {

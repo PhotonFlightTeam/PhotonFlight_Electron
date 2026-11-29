@@ -200,8 +200,7 @@
 	font-size: 13px;
 }
 
-.plugin-card-desc,
-.plugin-card-author {
+.plugin-card-desc {
 	font-size: 12px;
 	color: #9fb7ca;
 	white-space: nowrap;
@@ -209,8 +208,7 @@
 	text-overflow: ellipsis;
 }
 
-.las-viewer[data-theme='light'] .plugin-card-desc,
-.las-viewer[data-theme='light'] .plugin-card-author {
+.las-viewer[data-theme='light'] .plugin-card-desc {
 	color: #526b80;
 }
 
@@ -290,17 +288,18 @@
 	margin-left: 8px;
 }
 
-.plugin-details-author {
+.plugin-details-id {
 	color: #9fb7ca;
 	margin-bottom: 10px;
 }
 
-.las-viewer[data-theme='light'] .plugin-details-author {
+.las-viewer[data-theme='light'] .plugin-details-id {
 	color: #526b80;
 }
 
 .plugin-details-actions {
 	display: flex;
+	align-items: center;
 	gap: 8px;
 }
 
@@ -321,4 +320,104 @@
 	margin: 0 12px 8px;
 	border-radius: 4px;
 	font-size: 13px;
+}
+
+/* ---------- Processors and restart prompt ---------- */
+.plugin-processor {
+	padding: 10px 0;
+	border-bottom: 1px solid rgba(125, 211, 252, 0.14);
+}
+
+.plugin-processor-row,
+.plugin-operation-row,
+.plugin-restart {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+}
+
+.plugin-processor-actions {
+	display: flex;
+	flex-shrink: 0;
+	gap: 8px;
+}
+
+.plugin-processor-desc {
+	font-size: 12px;
+	color: #9fb7ca;
+}
+
+.las-viewer[data-theme='light'] .plugin-processor-desc {
+	color: #526b80;
+}
+
+.plugin-parameters {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 14px;
+	max-width: 420px;
+	margin: 12px 0 4px;
+}
+
+.plugin-parameters > div {
+	width: 100%;
+}
+
+.plugin-parameter-label {
+	font-size: 13px;
+}
+
+.plugin-parameter-slider,
+.plugin-parameter-color {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+/* so that the thumb stays inside at both ends */
+.plugin-parameter-slider .MuiSlider-root {
+	margin-left: 8px;
+}
+
+.plugin-parameter-slider .MuiTextField-root {
+	width: 96px;
+	flex-shrink: 0;
+}
+
+.plugin-parameter-color {
+	width: fit-content;
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.plugin-parameter-color input {
+	width: 44px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+
+.plugin-operation {
+	margin-top: 8px;
+	font-size: 12px;
+}
+
+.plugin-operation-failed {
+	color: #f28b82;
+}
+
+.las-viewer[data-theme='light'] .plugin-operation-failed {
+	color: #b3261e;
+}
+
+.plugin-restart {
+	margin: 0 12px 8px;
+	padding: 8px 12px;
+	border: 1px solid rgba(250, 204, 21, 0.45);
+	border-radius: 4px;
+	font-size: 12px;
 }

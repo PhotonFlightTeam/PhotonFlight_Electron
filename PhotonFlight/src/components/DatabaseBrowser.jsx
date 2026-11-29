@@ -16,6 +16,7 @@ import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
+import { cleanError } from '../ipcError';
 
 const API_URL = 'http://127.0.0.1:8000';
 const CLERK_JWT_TEMPLATE = 'photonflight';
@@ -186,16 +187,28 @@ export default function DatabaseBrowser({ currentFile, onLoadFile }) {
   };
 
   const uploadCurrentFile = async () => {
-    if (!currentFile?.bytes || !selectedMapId) return;
+    if (!currentFile || !selectedMapId) return;
 
     setUploading(true);
     setError(null);
     try {
+      let bytes = currentFile.bytes;
+      if (bytes == null && currentFile.path) {
+        if (typeof window.electronAPI?.readFile !== 'function') {
+          throw new Error('Local file access is unavailable.');
+        }
+        bytes = await window.electronAPI.readFile(currentFile.path);
+      }
+      if (bytes == null) {
+        throw new Error('Could not read the local file for upload.');
+      }
+
+      const fileBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
       const formData = new FormData();
       formData.append('map_id', selectedMapId);
       formData.append(
         'file',
-        new Blob([currentFile.bytes]),
+        new Blob([fileBytes]),
         currentFile.name,
       );
 
@@ -229,14 +242,20 @@ export default function DatabaseBrowser({ currentFile, onLoadFile }) {
       if (!response.ok) {
         throw await getResponseError(response, 'Could not download lidar file');
       }
-      if (typeof onLoadFile !== 'function') {
+      if (typeof onLoadFile !== 'function' || typeof window.electronAPI?.saveDatabaseFile !== 'function') {
         throw new Error('The lidar viewer is not available to load this file.');
       }
 
-      onLoadFile(await response.arrayBuffer());
+      const filePath = await window.electronAPI.saveDatabaseFile({
+        name: file.file_location,
+        format: file.file_format,
+        sha256: file.sha256,
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      });
+      onLoadFile(filePath);
       setOpen(false);
     } catch (downloadError) {
-      setError(downloadError instanceof Error ? downloadError.message : String(downloadError));
+      setError(downloadError instanceof Error ? cleanError(downloadError) : String(downloadError));
     } finally {
       setDownloadingId(null);
     }
@@ -314,7 +333,13 @@ export default function DatabaseBrowser({ currentFile, onLoadFile }) {
         )}
         <Button
           onClick={() => void uploadCurrentFile()}
-          disabled={!currentFile?.bytes || !selectedMapId || uploading || loading}
+          disabled={
+            (currentFile?.bytes == null
+              && !(currentFile?.path && typeof window.electronAPI?.readFile === 'function'))
+            || !selectedMapId
+            || uploading
+            || loading
+          }
         >
           {uploading ? 'Uploading…' : 'Upload current file'}
         </Button>

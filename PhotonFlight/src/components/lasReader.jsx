@@ -22,17 +22,60 @@ import PinTool from './Pin';
 import { usePointCloudTheme } from '../theme/pointCloudTheme';
 import DatabaseBrowser from './DatabaseBrowser';
 import { exportPointCloud } from './lasExport';
+import { isCoreSource, useCoreDataset } from '../coreDataset';
+import { useCoreAnnotations } from '../coreAnnotations';
+import { exportCoreDataset } from '../coreExport';
+import { cleanError } from '../ipcError';
+import { useCorePlugins } from '../corePlugins';
+import { useCoreConnection, useViewerSource } from '../coreConnection';
+import CoreStatus from './CoreStatus';
+
+// What to show while Core is writing an export, or null
+const exportProgress = ({ coreState, operations }) => {
+  if (coreState !== 'CORE_STATE_EXPORTING') return null;
+  const operation = Object.values(operations).find(({ state }) => state === 'OPERATION_STATE_RUNNING');
+  return operation ? `${operation.message}... ${Math.round(operation.progress * 100)}%` : 'Exporting...';
+};
 
 // Parent Wrapper providing the WebGL Viewport Context
 export default function LasViewer({ fileUrl: initialFileUrl }) {
   const { mode } = usePointCloudTheme();
-  const [active, setActive] = useState('base');
-  const [fileSource, setFileSource] = useState(initialFileUrl);
+  useCoreDataset(); // keeps the shown Core dataset current (restreams after edits)
+  useCoreAnnotations(); // mirrors Core's annotations of the shown dataset
+  useCorePlugins(); // mirrors Core's plugins, processors and operations
+  useCoreConnection(); // mirrors whether Core can be reached
+  const [active, setActive] = useState('color');
+  const [openedFile, setOpenedFile] = useState(initialFileUrl);
+  // What the tools below work on: the opened file in Core, or its bytes while Core has failed
+  const { source: fileSource, error: readError } = useViewerSource(openedFile);
   const [currentFile, setCurrentFile] = useState(null);
   const [zoom, setZoom] = useState(180);
   const [zoomRequest, setZoomRequest] = useState({ value: 180 });
   const [activeTool, setActiveTool] = useState('Select');
   const activeNavItem = useStore((state) => state.activeNavItem);
+  const pointCloudError = useStore((state) => state.pointCloudError);
+  const waitingForCore = useStore((state) => isCoreSource(fileSource) && state.coreState === null);
+  const coreFailed = useStore((state) => state.coreConnection.state === 'failed');
+  const pinError = useStore((state) => state.pinError);
+
+  const exporting = useStore(exportProgress);
+  const [exported, setExported] = useState(null);
+
+  const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...'
+    : coreFailed && !openedFile ? 'PhotonCore is not running. Restart it with the icon in the bottom left corner.'
+    : readError ?? pointCloudError ?? exporting ?? pinError ?? exported;
+
+  useEffect(() => {
+    if (!exported) return undefined;
+    const timer = setTimeout(() => setExported(null), 5000);
+    return () => clearTimeout(timer);
+  }, [exported]);
+
+  useEffect(() => {
+    if (!pinError) return undefined;
+    const timer = setTimeout(() => useStore.setState({ pinError: null }), 5000);
+    return () => clearTimeout(timer);
+  }, [pinError]);
   const setActiveNavItem = useStore((state) => state.setActiveNavItem);
   const pointsRef = useRef(); // The <points> object. MeasureTool and PinTool raycast against it. Empty until mount, like my will to debug this 
   const fileSourceRef = useRef(initialFileUrl); // The export listener was born on the first render and never left. Reminds me of how she was "reborn" and then left me immediately.
@@ -52,46 +95,41 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   };
 
   const handleImportPlugin = async () => {
-    const id = await pluginManager.importPlugin();
-    if (id) setSelectedPluginId(id);
+    await pluginManager.importPlugin();
   };
 
-  const loadDataSetCall = async (filePath) => {
-    await window.electronAPI.core.loadDataSet(filePath)
-  }
+  const openFile = (filePath) => {
+    setOpenedFile({ type: 'grpc', filePath });
+    useStore.setState({ positions: null, measures: null, pinpoints: null });
+  };
 
   useEffect(() => {
     if (!window.electronAPI) return;
 
-    const offImport = window.electronAPI.onFileImported(async (filePath) => { // Import a .las file and load it into the viewer
-      const buffer = await window.electronAPI.readFile(filePath);
-      if (buffer) {
-        // The IPC result is already a Uint8Array, so wrapping or slicing it again would copy the
-        // whole file. The viewer and export both copy before parsing, so one shared buffer is safe.
-        const received = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
-        const arrayBuffer = received.byteOffset === 0 && received.byteLength === received.buffer.byteLength
-          ? received.buffer
-          : received.buffer.slice(received.byteOffset, received.byteOffset + received.byteLength);
-        const bytes = new Uint8Array(arrayBuffer); // a view over the same memory, not a copy
-        setFileSource(arrayBuffer);
-        setCurrentFile({
-          name: filePath.split(/[\\/]/).pop(),
-          bytes,
-        });
-        useStore.setState({ colors: null, positions: null, measures: null, pinpoints: null });
-        loadDataSetCall(filePath)
-      }
+    const offImport = window.electronAPI.onFileImported((filePath) => {
+      openFile(filePath);
+      setCurrentFile({
+        name: filePath.split(/[\\/]/).pop(),
+        path: filePath,
+      });
     });
-    // Export a .las file from the viewer. Writes it to disk. TODO: Need to support .laz export, but the LASzip encoder is a pain to compile for Node. Maybe later. 
-    // For now, just export as .las. The viewer will convert the point cloud to 32-bit coords and write it as uncompressed LAS.
+    // Core writes the datasets it holds, edits and annotations included. While Core has failed, the file
+    // is converted here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
     const offExport = window.electronAPI.onFileExported(async (filePath) => {
       try {
-        if (!fileSourceRef.current) throw new Error('Load a point cloud before exporting.');
-        const bytes = await exportPointCloud(fileSourceRef.current, filePath);
-        const saved = await window.electronAPI.saveFile(filePath, bytes);
-        if (!saved) throw new Error('The file could not be written. Check the terminal for details.');
+        const current = fileSourceRef.current;
+        if (!current) throw new Error('Load a point cloud before exporting.');
+        setExported(null);
+        if (isCoreSource(current)) {
+          await exportCoreDataset(filePath);
+        } else {
+          const bytes = await exportPointCloud(current, filePath);
+          const saved = await window.electronAPI.saveFile(filePath, bytes);
+          if (!saved) throw new Error('The file could not be written. Check the terminal for details.');
+        }
+        setExported(`Exported ${filePath.split(/[\\/]/).pop()}`);
       } catch (error) {
-        window.alert(`Export failed: ${error.message}`);
+        window.alert(`Export failed: ${cleanError(error)}`);
       }
     });
     
@@ -107,15 +145,13 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
     };
   }, []);
 
-  const loadDatabaseFile = (arrayBuffer) => {
-    setFileSource(arrayBuffer);
-    setCurrentFile(null);
-    useStore.setState({ colors: null, positions: null, measures: null, pinpoints: null });
+  const loadDatabaseFile = (filePath) => {
+    openFile(filePath);
+    setCurrentFile(null); // it's already in the database
   };
 
   const handleChange = (event) => {
-    setActive(event.target.value); 
-    useStore.setState({ colors: null }); // Reset colors to trigger re-render
+    setActive(event.target.value);
   };
 
     return (
@@ -145,6 +181,7 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             <ExtensionIcon />
           </IconButton>
         </Tooltip>
+        <CoreStatus />
       </nav>
 
       {activeNavItem === 'plugins' && (
@@ -154,12 +191,15 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
           onSelect={setSelectedPluginId}
           onClose={() => setActiveNavItem(null)}
           onImport={handleImportPlugin}
+          restartRequired={pluginManager.restartRequired}
+          onRestart={pluginManager.restartCore}
           error={pluginManager.error} />
       )}
       {activeNavItem === 'navigation' && <Navigation />}
 
       <div className="viewer-area">
-        <Canvas 
+        <Canvas
+        className="viewer-canvas"
         camera={{ position: [0, 10, 50], fov: 60 }}
         gl={{ alpha: true, antialias: true }}>
           <ambientLight intensity={1.5} />
@@ -171,6 +211,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
           <ViewControls zoomRequest={zoomRequest} setZoom={setZoom} fileUrl={fileSource} />
         </Canvas>
 
+        {viewerMessage && <div className="viewer-message" role="status">{viewerMessage}</div>}
+
         <div className="tool-bar">
           <ToolBar activeTool={activeTool} setActiveTool={setActiveTool} />
         </div>
@@ -180,7 +222,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             plugin={selectedPlugin}
             onClose={() => setSelectedPluginId(null)}
             onToggle={pluginManager.setPluginEnabled}
-            onRemove={pluginManager.removePlugin}
+            onRun={pluginManager.runProcessor}
+            onCancel={pluginManager.cancelOperation}
             error={pluginManager.error} />
         )}
       </div>
@@ -196,7 +239,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             label="View Color"
             onChange={handleChange}>
 
-            <MenuItem value={'base'}>Base</MenuItem>
+            <MenuItem value={'color'}>Color</MenuItem>
+            <MenuItem value={'classification'}>Classification</MenuItem>
             <MenuItem value={'height'}>Height</MenuItem>
             <MenuItem value={'slope'}>Slope</MenuItem>
           </Select>

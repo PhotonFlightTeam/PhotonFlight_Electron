@@ -17,6 +17,7 @@ const lidarFiles = [{
   file_format: 'LAZ',
   uploaded_at: '2026-10-28T12:00:00Z',
   file_size_bytes: 128,
+  sha256: 'abc123',
 }];
 const userMaps = [{ map_id: 5, name: 'Campus' }];
 
@@ -184,12 +185,46 @@ describe('DatabaseBrowser', () => {
     });
   });
 
-  it('downloads a selected file and sends its bytes to the viewer', async () => {
-    const downloadedBytes = new ArrayBuffer(4);
+  it('reads a locally imported file by path before uploading it', async () => {
+    const fileBytes = new Uint8Array([0x4c, 0x41, 0x53, 0x46]);
+    window.electronAPI.readFile = vi.fn().mockResolvedValue(fileBytes);
+    fetch.mockImplementation(async (url, options = {}) => {
+      if (String(url).endsWith('/api/lidar/upload')) {
+        return { ok: true, json: async () => ({ lidar_id: 15 }) };
+      }
+      if (String(url).includes('/api/maps')) {
+        return { ok: true, json: async () => userMaps };
+      }
+      return { ok: true, json: async () => lidarFiles };
+    });
+    render(
+      <DatabaseBrowser
+        currentFile={{ name: 'local.las', path: 'C:\\surveys\\local.las' }}
+        onLoadFile={vi.fn()}
+      />,
+    );
+
+    act(() => openDatabaseBrowser());
+    const uploadButton = await screen.findByRole('button', { name: 'Upload current file' });
+    await waitFor(() => expect(uploadButton).toBeEnabled());
+    fireEvent.click(uploadButton);
+
+    await waitFor(() => {
+      expect(window.electronAPI.readFile).toHaveBeenCalledWith('C:\\surveys\\local.las');
+      const uploadCall = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/lidar/upload'));
+      expect(uploadCall).toBeDefined();
+      expect(uploadCall[1].body.get('file').name).toBe('local.las');
+      expect(uploadCall[1].body.get('file').size).toBe(fileBytes.byteLength);
+    });
+  });
+
+  it('saves a selected file to disk and opens it from there', async () => {
+    const downloadedBytes = new Uint8Array([76, 65, 83, 70]);
     const onLoadFile = vi.fn();
+    window.electronAPI.saveDatabaseFile = vi.fn().mockResolvedValue('C:\\temp\\site.laz');
     fetch.mockImplementation(async (url) => {
       if (String(url).endsWith('/api/lidar/14/file')) {
-        return { ok: true, arrayBuffer: async () => downloadedBytes };
+        return { ok: true, arrayBuffer: async () => downloadedBytes.buffer };
       }
       if (String(url).includes('/api/maps')) {
         return { ok: true, json: async () => userMaps };
@@ -202,12 +237,31 @@ describe('DatabaseBrowser', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
 
     await waitFor(() => {
-      expect(onLoadFile).toHaveBeenCalledWith(downloadedBytes);
+      expect(onLoadFile).toHaveBeenCalledWith('C:\\temp\\site.laz');
     });
+    expect(window.electronAPI.saveDatabaseFile).toHaveBeenCalledWith(
+      { name: 'site.laz', format: 'LAZ', sha256: 'abc123', bytes: downloadedBytes });
     expect(fetch).toHaveBeenCalledWith(
       'http://127.0.0.1:8000/api/lidar/14/file',
       { headers: { Authorization: 'Bearer session-token' } },
     );
+  });
+
+  it('shows why a download could not be saved and keeps the current file open', async () => {
+    const onLoadFile = vi.fn();
+    window.electronAPI.saveDatabaseFile = vi.fn().mockRejectedValue(
+      new Error("Error invoking remote method 'database:save-file': Error: Disk full"));
+    fetch.mockImplementation(async (url) => {
+      if (String(url).endsWith('/file')) return { ok: true, arrayBuffer: async () => new ArrayBuffer(4) };
+      return { ok: true, json: async () => (String(url).includes('/api/maps') ? userMaps : lidarFiles) };
+    });
+    render(<DatabaseBrowser onLoadFile={onLoadFile} />);
+
+    act(() => openDatabaseBrowser());
+    fireEvent.click(await screen.findByRole('button', { name: 'Load' }));
+
+    expect(await screen.findByText('Disk full')).toBeInTheDocument();
+    expect(onLoadFile).not.toHaveBeenCalled();
   });
 
   it('shows an API error and offers a retry', async () => {

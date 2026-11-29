@@ -42,6 +42,7 @@ export function encodeLas(mesh, source) {
   const { scale, offset } = mesh.loaderData;
 
   const pointCount = positions.length / 3;
+  const channels = colors ? colors.length / pointCount : 0; // RGB or RGBA
   const pointFormat = colors ? 2 : 0;
   const recordSize = colors ? 26 : 20;
   const vlrs = copyVlrs(source);
@@ -67,9 +68,9 @@ export function encodeLas(mesh, source) {
 
     if (colors) {
       // (255 * 257) = 65535, the max value for a 16-bit unsigned integer. 
-      
-      view.setUint16(cursor + 22, colors[i * 4 + 1] * 257, true);
-      view.setUint16(cursor + 24, colors[i * 4 + 2] * 257, true);
+      view.setUint16(cursor + 20, colors[i * channels] * 257, true);
+      view.setUint16(cursor + 22, colors[i * channels + 1] * 257, true);
+      view.setUint16(cursor + 24, colors[i * channels + 2] * 257, true);
     }
     cursor += recordSize;
   }

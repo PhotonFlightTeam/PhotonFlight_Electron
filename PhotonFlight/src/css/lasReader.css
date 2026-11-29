@@ -33,6 +33,10 @@
 	box-shadow: inset 0 0 100px rgba(71, 105, 128, 0.16);
 }
 
+.viewer-canvas {
+	isolation: isolate;
+}
+
 .las-viewer canvas {
 	position: relative;
 	z-index: 1;
@@ -92,6 +96,22 @@
 
 .activity-bar .MuiIconButton-root.active {
 	border-left-color: #38bdf8;
+}
+
+.activity-bar .core-status {
+	margin-top: auto;
+}
+
+.las-viewer .activity-bar .core-status[data-state='ready'] .MuiIconButton-root {
+	color: #4caf50;
+}
+
+.las-viewer .activity-bar .core-status[data-state='connecting'] .MuiIconButton-root {
+	color: #ffa726;
+}
+
+.las-viewer .activity-bar .core-status[data-state='failed'] .MuiIconButton-root {
+	color: #f44336;
 }
 
 .las-viewer[data-theme='light'] .activity-bar .MuiIconButton-root {
@@ -206,4 +226,51 @@
 	font-weight: bold;
 	margin-right: 5px;
 	margin-bottom: 5px;
+}
+
+
+/* Load errors, PhotonCore restarting, rejected pins */
+.viewer-message {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	max-width: 80%;
+	padding: 10px 16px;
+	border-radius: 4px;
+	background: rgba(8, 23, 38, 0.9);
+	color: #eaf6ff;
+	font-size: 13px;
+	pointer-events: none;
+}
+
+.las-viewer[data-theme='light'] .viewer-message {
+	background: rgba(255, 255, 255, 0.95);
+	color: #102a43;
+}
+
+.pin-marker {
+	position: relative;
+	display: block;
+	width: 20px;
+	height: 20px;
+	transform: translateY(-8.33px);
+}
+
+.pin-marker svg {
+	display: block;
+}
+
+.pin-text {
+	position: absolute;
+	top: 100%;
+	left: 50%;
+	transform: translate(-50%, 4px);
+	padding: 1px 4px;
+	border-radius: 3px;
+	background: rgba(8, 23, 38, 0.85);
+	color: #eaf6ff;
+	font-size: 11px;
+	white-space: nowrap;
+	pointer-events: none;
 }
