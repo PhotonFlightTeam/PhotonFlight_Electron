@@ -200,7 +200,7 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
       <div className="viewer-area">
         <Canvas
         className="viewer-canvas"
-        camera={{ position: [0, 10, 50], fov: 60 }}
+        camera={{ position: [0, -10, 50], fov: 60 }}
         gl={{ alpha: true, antialias: true }}>
           <ambientLight intensity={1.5} />
           <pointLight position={[10, 10, 10]} />
