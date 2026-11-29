@@ -42,7 +42,7 @@ export function installCorePlugins(core, store = useStore) {
     if (state === 'running') return;
     // Core is going down or starting over, so whatever it was running is gone. The plugin list
     // stays visible until the next session's snapshot replaces it.
-    store.setState({ coreState: null, operations: {}, processorRuns: {} });
+    store.setState({ coreState: null, operations: {}, processorRuns: {}, processorParameters: {} });
     // Core scans the plugins folder at startup, so a new process picks up imported JARs.
     if (state === 'starting') store.setState({ pluginsImported: false });
   });

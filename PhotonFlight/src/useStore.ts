@@ -43,6 +43,8 @@ interface State {
   operations: Record<string, Operation>;
   // The last run started from this window: processor ID -> operation ID
   processorRuns: Record<string, string>;
+  // Inputs the user changed from their defaults: processor ID -> parameter key -> value
+  processorParameters: Record<string, Record<string, string>>;
   // A plugin JAR was added since Core started, so it isn't loaded yet
   pluginsImported: boolean;
   coreDataset: Dataset | null;
@@ -79,6 +81,7 @@ const useStore = create<State>()((set, get) => ({
   processors: [],
   operations: {},
   processorRuns: {},
+  processorParameters: {},
   pluginsImported: false,
   coreDataset: null,
   corePoints: null,

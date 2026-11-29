@@ -110,7 +110,7 @@ describe('plugins panel', () => {
     render(<Panel selected="example" />);
     await act(async () => { fireEvent.click(runButton()); });
     expect(core.runProcessor).toHaveBeenCalledWith({
-      processorId: 'example.highlight', datasetId: 'ds', expectedRevision: '3',
+      processorId: 'example.highlight', datasetId: 'ds', expectedRevision: '3', parameters: {},
     });
 
     act(() => useStore.setState({ coreState: 'CORE_STATE_PROCESSING', operations: { 'op-1': running } }));
@@ -180,6 +180,72 @@ describe('plugins panel', () => {
     useStore.setState(state);
     render(<Panel selected="example" />);
     expect(runButton()).toBeDisabled();
+  });
+
+  describe('with parameters', () => {
+    const parameter = (key, label, type, default_value, rest) =>
+      ({ key, label, description: '', type: `PARAMETER_TYPE_${type}`, default_value, choices: [], ...rest });
+    const inputs = [
+      parameter('confidence', 'Confidence', 'DOUBLE', '0.5', { min: 0.01, max: 1, description: 'How sure' }),
+      parameter('count', 'Count', 'INTEGER', '3', { min: 0 }),
+      parameter('views', 'Views', 'CHOICE', 'All', { choices: ['All', 'Top'] }),
+      parameter('fast', 'Fast', 'BOOLEAN', 'true'),
+      parameter('color', 'Color', 'COLOR', '#ff3b30'),
+      parameter('note', 'Note', 'STRING', ''),
+    ];
+    const defaults = { confidence: '0.5', count: '3', views: 'All', fast: 'true', color: '#ff3b30', note: '' };
+    const run = async () => { await act(async () => { fireEvent.click(runButton()); }); };
+    const sent = () => core.runProcessor.mock.lastCall[0].parameters;
+
+    beforeEach(() => useStore.setState({ processors: [{ ...highlight, parameters: inputs }] }));
+
+    it('sends the defaults that are shown', async () => {
+      render(<Panel selected="example" />);
+      expect(screen.getByText('How sure')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Reset to defaults' })).toBeNull();
+      await run();
+      expect(sent()).toEqual(defaults);
+    });
+
+    it('sends what the user entered, and can go back to the defaults', async () => {
+      render(<Panel selected="example" />);
+      fireEvent.change(screen.getByRole('slider', { name: 'Confidence' }), { target: { value: 0.6 } });
+      expect(screen.getByLabelText('Confidence value')).toHaveValue('0.6');
+      fireEvent.change(screen.getByLabelText('Count'), { target: { value: '7' } });
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Views' }));
+      fireEvent.click(await screen.findByRole('option', { name: 'Top' }));
+      fireEvent.click(screen.getByLabelText('Fast'));
+      fireEvent.change(screen.getByLabelText('Color'), { target: { value: '#00ff00' } });
+      fireEvent.change(screen.getByLabelText('Note'), { target: { value: 'hi' } });
+      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+      await run();
+      expect(sent()).toEqual({ confidence: '0.6', count: '7', views: 'Top', fast: 'false', color: '#00ff00', note: 'hi' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reset to defaults' }));
+      await run();
+      expect(sent()).toEqual(defaults);
+    });
+
+    it('does not run with invalid values', () => {
+      render(<Panel selected="example" />);
+      const type = (value) => fireEvent.change(screen.getByLabelText('Confidence value'), { target: { value } });
+      type('2');
+      expect(screen.getByText('Must be between 0.01 and 1')).toBeInTheDocument();
+      expect(runButton()).toBeDisabled();
+      type('0,5');
+      expect(screen.getByText('Enter a number')).toBeInTheDocument();
+      expect(runButton()).toBeDisabled();
+      type('');
+      expect(runButton()).toBeEnabled();
+    });
+
+    it('keeps the values while the panel is closed', () => {
+      const { unmount } = render(<Panel selected="example" />);
+      fireEvent.change(screen.getByLabelText('Count'), { target: { value: '9' } });
+      unmount();
+      render(<Panel selected="example" />);
+      expect(screen.getByLabelText('Count')).toHaveValue('9');
+    });
   });
 
   it('asks before restarting Core when a dataset is open', async () => {

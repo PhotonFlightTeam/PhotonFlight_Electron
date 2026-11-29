@@ -14,6 +14,8 @@ import LinearProgress from '@mui/material/LinearProgress';
 import CloseIcon from '@mui/icons-material/Close';
 import useStore from '../useStore';
 import { cleanError } from '../ipcError';
+import { parameterError, parameterValues } from '../processorParameters';
+import ProcessorParameters from './ProcessorParameters';
 import '../css/pluginLibrary.css';
 
 // Plugin icon: falls back to the first letter of the name when there's no image
@@ -66,11 +68,11 @@ export function usePlugins() {
         }),
         setPluginEnabled: (pluginId, enabled) =>
             run(() => window.electronAPI.core.setPluginEnabled({ pluginId, enabled })),
-        runProcessor: (processorId) => run(async () => {
+        runProcessor: (processorId, parameters) => run(async () => {
             const { coreDataset } = useStore.getState();
             if (!coreDataset) throw new Error('Import a point cloud first.');
             const result = await window.electronAPI.core.runProcessor({
-                processorId, datasetId: coreDataset.id, expectedRevision: coreDataset.revision,
+                processorId, datasetId: coreDataset.id, expectedRevision: coreDataset.revision, parameters,
             });
             const { operation } = result.run_processor;
             useStore.setState(({ processorRuns, operations }) => ({
@@ -155,6 +157,7 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
     const allProcessors = useStore((state) => state.processors);
     const operations = useStore((state) => state.operations);
     const processorRuns = useStore((state) => state.processorRuns);
+    const processorParameters = useStore((state) => state.processorParameters);
     const coreState = useStore((state) => state.coreState);
     const coreDataset = useStore((state) => state.coreDataset);
     const streaming = useStore((state) => state.coreStream.state === 'streaming');
@@ -169,11 +172,19 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
         && Object.values(operations).find(op => isRunning(op) && !ownIds.has(op.id));
     const ready = coreState === 'CORE_STATE_READY' && coreDataset !== null && !streaming && !starting;
 
-    const start = async (processorId) => {
+    const start = async (processorId, parameters) => {
         setStarting(true);
-        await onRun(processorId);
+        await onRun(processorId, parameters);
         setStarting(false);
     };
+
+    const setParameter = (processorId, key, value) => useStore.setState(({ processorParameters: all }) => ({
+        processorParameters: { ...all, [processorId]: { ...all[processorId], [key]: value } },
+    }));
+
+    const resetParameters = (processorId) => useStore.setState(({ processorParameters: { [processorId]: _, ...others } }) => ({
+        processorParameters: others,
+    }));
 
     return (
         <>
@@ -183,6 +194,10 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
             {otherRun && <OperationStatus operation={otherRun} onCancel={onCancel} />}
             {processors.map(processor => {
                 const operation = operations[processorRuns[processor.id]];
+                const parameters = processor.parameters ?? [];
+                const edited = processorParameters[processor.id];
+                const values = parameterValues(parameters, edited);
+                const invalid = parameters.some(p => parameterError(p, values[p.key]) !== null);
                 return (
                     <div key={processor.id} className="plugin-processor">
                         <div className="plugin-processor-row">
@@ -193,12 +208,20 @@ function ProcessorList({ pluginId, onRun, onCancel }) {
                             <Button
                                 size="small"
                                 variant="contained"
-                                disabled={!ready}
+                                disabled={!ready || invalid}
                                 aria-label={`Run ${processor.name}`}
-                                onClick={() => start(processor.id)}>
+                                onClick={() => start(processor.id, values)}>
                                 Run
                             </Button>
                         </div>
+                        {parameters.length > 0 && (
+                            <ProcessorParameters
+                                processor={processor}
+                                values={values}
+                                edited={edited !== undefined}
+                                onChange={(key, value) => setParameter(processor.id, key, value)}
+                                onReset={() => resetParameters(processor.id)} />
+                        )}
                         {operation && <OperationStatus operation={operation} onCancel={onCancel} />}
                     </div>
                 );
