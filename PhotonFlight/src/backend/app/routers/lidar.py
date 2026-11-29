@@ -92,6 +92,8 @@ def download_lidar(
     user: int = Depends(get_current_user_id),
     connection: Connection = Depends(get_connection),
 ):
+    # set connection timeout cieling at a minute may change later, probably gonna change las in drone controls to laz.
+    connection.execute("SET statement_timeout = 600000")
     row = connection.execute(
         """
         SELECT file_data, file_format
