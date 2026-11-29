@@ -37,6 +37,7 @@ interface State {
   controlMode: ControlMode;
   // Mirrors of Core's state, kept current by corePlugins.js
   coreState: CoreState | null; // null while Core is not connected
+  coreConnection: { state: 'disconnected' | 'connecting' | 'ready' | 'failed'; error: string | null }; // see coreConnection.js
   plugins: Plugin[];
   processors: Processor[];
   operations: Record<string, Operation>;
@@ -73,6 +74,7 @@ const useStore = create<State>()((set, get) => ({
   activeNavItem: null,
   controlMode: 'position',
   coreState: null,
+  coreConnection: { state: 'disconnected', error: null },
   plugins: [],
   processors: [],
   operations: {},

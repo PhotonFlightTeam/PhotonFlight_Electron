@@ -31,7 +31,10 @@ coreConnection.on('status', (status) => {
   } else if (status.state === 'failed') {
    console.error("PhotonCore is not ready!")
   }
-}); 
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) window.webContents.send('core:connection-changed', status);
+  }
+});
 
 // One long-lived SubscribeEvents stream per Core session; each (re)open starts with a snapshot.
 const coreEvents = new CoreEventBridge({ connection: coreConnection });
@@ -196,6 +199,10 @@ app.whenReady().then(async () => {
   ipcMain.handle('core:get-status', (event) => {
     assertCoreSender(event);
     return coreConnection.getProcessStatus();
+  });
+  ipcMain.handle('core:get-connection', (event) => {
+    assertCoreSender(event);
+    return coreConnection.getConnectionStatus();
   });
   for (const action of ['start', 'stop', 'restart']) {
     ipcMain.handle(`core:${action}`, (event) => {

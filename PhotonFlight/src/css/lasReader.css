@@ -94,6 +94,22 @@
 	border-left-color: #38bdf8;
 }
 
+.activity-bar .core-status {
+	margin-top: auto;
+}
+
+.las-viewer .activity-bar .core-status[data-state='ready'] .MuiIconButton-root {
+	color: #4caf50;
+}
+
+.las-viewer .activity-bar .core-status[data-state='connecting'] .MuiIconButton-root {
+	color: #ffa726;
+}
+
+.las-viewer .activity-bar .core-status[data-state='failed'] .MuiIconButton-root {
+	color: #f44336;
+}
+
 .las-viewer[data-theme='light'] .activity-bar .MuiIconButton-root {
 	color: #526b80;
 }

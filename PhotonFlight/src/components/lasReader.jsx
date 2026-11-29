@@ -27,6 +27,8 @@ import { useCoreAnnotations } from '../coreAnnotations';
 import { exportCoreDataset } from '../coreExport';
 import { cleanError } from '../ipcError';
 import { useCorePlugins } from '../corePlugins';
+import { useCoreConnection, useViewerSource } from '../coreConnection';
+import CoreStatus from './CoreStatus';
 
 // What to show while Core is writing an export, or null
 const exportProgress = ({ coreState, operations }) => {
@@ -41,8 +43,11 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   useCoreDataset(); // keeps the shown Core dataset current (restreams after edits)
   useCoreAnnotations(); // mirrors Core's annotations of the shown dataset
   useCorePlugins(); // mirrors Core's plugins, processors and operations
+  useCoreConnection(); // mirrors whether Core can be reached
   const [active, setActive] = useState('color');
-  const [fileSource, setFileSource] = useState(initialFileUrl);
+  const [openedFile, setOpenedFile] = useState(initialFileUrl);
+  // What the tools below work on: the opened file in Core, or its bytes while Core has failed
+  const { source: fileSource, error: readError } = useViewerSource(openedFile);
   const [currentFile, setCurrentFile] = useState(null);
   const [zoom, setZoom] = useState(180);
   const [zoomRequest, setZoomRequest] = useState({ value: 180 });
@@ -50,13 +55,15 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   const activeNavItem = useStore((state) => state.activeNavItem);
   const pointCloudError = useStore((state) => state.pointCloudError);
   const waitingForCore = useStore((state) => isCoreSource(fileSource) && state.coreState === null);
+  const coreFailed = useStore((state) => state.coreConnection.state === 'failed');
   const pinError = useStore((state) => state.pinError);
 
   const exporting = useStore(exportProgress);
   const [exported, setExported] = useState(null);
 
   const viewerMessage = waitingForCore ? 'Waiting for PhotonCore...'
-    : pointCloudError ?? exporting ?? pinError ?? exported;
+    : coreFailed && !openedFile ? 'PhotonCore is not running. Restart it with the icon in the bottom left corner.'
+    : readError ?? pointCloudError ?? exporting ?? pinError ?? exported;
 
   useEffect(() => {
     if (!exported) return undefined;
@@ -92,7 +99,7 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
   };
 
   const openFile = (filePath) => {
-    setFileSource({ type: 'grpc', filePath });
+    setOpenedFile({ type: 'grpc', filePath });
     useStore.setState({ positions: null, measures: null, pinpoints: null });
   };
 
@@ -106,8 +113,8 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
         path: filePath,
       });
     });
-    // Core writes the datasets it holds, edits and annotations included. Any other source is converted
-    // here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
+    // Core writes the datasets it holds, edits and annotations included. While Core has failed, the file
+    // is converted here. TODO: .laz export. Neither laszip4j nor laz-perf can compress.
     const offExport = window.electronAPI.onFileExported(async (filePath) => {
       try {
         const current = fileSourceRef.current;
@@ -174,6 +181,7 @@ export default function LasViewer({ fileUrl: initialFileUrl }) {
             <ExtensionIcon />
           </IconButton>
         </Tooltip>
+        <CoreStatus />
       </nav>
 
       {activeNavItem === 'plugins' && (

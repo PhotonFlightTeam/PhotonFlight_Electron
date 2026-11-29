@@ -61,6 +61,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('core:resync-events').catch(() => {});
       return () => ipcRenderer.removeListener('core:event', handler);
     },
+    // Whether Core can be reached over gRPC: { state: 'disconnected' | 'connecting' | 'ready' | 'failed', error, ... }
+    getConnection: () => ipcRenderer.invoke('core:get-connection'),
+    onConnectionChanged: (callback) => {
+      const handler = (_event, status) => callback(status);
+      ipcRenderer.on('core:connection-changed', handler);
+      return () => ipcRenderer.removeListener('core:connection-changed', handler);
+    },
     onStatusChanged: (callback) => {
       const handler = (_event, status) => callback(status);
       ipcRenderer.on('core:status-changed', handler);
