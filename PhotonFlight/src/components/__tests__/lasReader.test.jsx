@@ -20,7 +20,7 @@ vi.mock('@clerk/electron/react', () => ({
 
 vi.mock('../PointCloudViewer', () => ({
   default: ({ active, fileUrl }) => (
-    <div data-testid="point-cloud" data-active={active} data-file={String(fileUrl)} />
+    <div data-testid="point-cloud" data-active={active} data-file={fileUrl?.filePath ?? String(fileUrl)} />
   ),
 }));
 
@@ -51,8 +51,9 @@ vi.mock('../PluginLibrary', () => ({
   PluginDetails: () => null,
 }));
 
+const browser = vi.hoisted(() => ({ props: null }));
 vi.mock('../DatabaseBrowser', () => ({
-  default: () => null,
+  default: (props) => { browser.props = props; return null; },
 }));
 
 vi.mock('../lasExport', () => ({
@@ -139,6 +140,20 @@ describe('LasViewer', () => {
     act(() => useStore.setState({ coreState: 'CORE_STATE_READY', pointCloudError: 'File not found' }));
     expect(screen.getByRole('status')).toHaveTextContent('File not found');
     act(() => useStore.setState({ coreState: null, pointCloudError: null }));
+  });
+
+  it('opens database files through Core, like imported ones, but does not offer to upload them', () => {
+    render(<LasViewer />);
+    act(() => callbacks.import('C:\\scans\\local.las'));
+    expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-file', 'C:\\scans\\local.las');
+    expect(browser.props.currentFile).toEqual({ name: 'local.las', path: 'C:\\scans\\local.las' });
+
+    useStore.setState({ measures: [1, 2, 3], coreState: null });
+    act(() => browser.props.onLoadFile('C:\\temp\\site.laz'));
+    expect(screen.getByTestId('point-cloud')).toHaveAttribute('data-file', 'C:\\temp\\site.laz');
+    expect(screen.getByRole('status')).toHaveTextContent('Waiting for PhotonCore...'); // a Core source
+    expect(browser.props.currentFile).toBeNull();
+    expect(useStore.getState().measures).toBeNull();
   });
 
   it('stores the active navigation item and opens the empty navigation sidebar', () => {
