@@ -74,7 +74,6 @@ def test_upload_stores_file_bytes_and_metadata(api):
         "site.las",
         "LAS",
         LAS_BYTES,
-        "application/vnd.las",
         sha256(LAS_BYTES).hexdigest(),
     )
 
@@ -149,14 +148,13 @@ def test_download_returns_bytes_only_for_owned_lidar(api):
     client, connection = api
     connection.execute.return_value.fetchone.return_value = {
         "file_data": LAS_BYTES,
-        "content_type": "application/vnd.las",
     }
 
     response = client.get("/api/lidar/45/file", headers=HEADERS)
 
     assert response.status_code == 200
     assert response.content == LAS_BYTES
-    assert response.headers["content-type"] == "application/vnd.las"
+    assert response.headers["content-type"] == "application/octet-stream"
     query, params = connection.execute.call_args.args
     assert "created_by" in query
     assert params == (45, USER_ID)

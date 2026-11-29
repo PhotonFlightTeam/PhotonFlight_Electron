@@ -42,7 +42,6 @@ CREATE OR REPLACE PROCEDURE public.create_lidar_upload(
     IN p_file_location TEXT,
     IN p_file_format TEXT,
     IN p_file_data BYTEA,
-    IN p_content_type TEXT,
     IN p_sha256 TEXT,
     INOUT p_row JSONB DEFAULT NULL
 )
@@ -92,16 +91,6 @@ BEGIN
             USING ERRCODE = '22023';
     END IF;
 
-    IF p_content_type IS NULL
-       OR p_content_type NOT IN (
-           'application/vnd.las',
-           'application/vnd.laszip',
-           'application/octet-stream'
-       ) THEN
-        RAISE EXCEPTION 'Unsupported LiDAR content type'
-            USING ERRCODE = '22023';
-    END IF;
-
     IF p_sha256 IS NULL OR p_sha256 !~ '^[0-9a-fA-F]{64}$' THEN
         RAISE EXCEPTION 'SHA-256 must contain 64 hexadecimal characters'
             USING ERRCODE = '22023';
@@ -115,7 +104,6 @@ BEGIN
         file_location,
         file_format,
         file_data,
-        content_type,
         file_size_bytes,
         sha256
     )
@@ -125,7 +113,6 @@ BEGIN
         p_file_location,
         upper(p_file_format),
         p_file_data,
-        p_content_type,
         v_file_size,
         lower(p_sha256)
     )
