@@ -2,9 +2,17 @@
 Repository for the electron application for PhotonFlight. This application utilizes JS React for the front end.  
 
 To run the application:  
-1. cd into /PhotonFlight  
-2. run npm install  
-3. run npm start
+1. Clone with submodules: `git clone --recurse-submodules <repo-url>`  
+   (already cloned? run `git submodule update --init --recursive`; without it `PhotonFlight/proto` is empty and PhotonCore can't connect)  
+2. Install Java 21+. If an older Java comes first in your PATH, point the app at Java 21 with the `PHOTON_CORE_JAVA` environment variable, e.g. on Windows:  
+   `$env:PHOTON_CORE_JAVA = "C:\Program Files\Eclipse Adoptium\jdk-21...\bin\java.exe"`  
+3. Create the backend venv in `PhotonFlight/src/backend`:  
+   - Linux/macOS: `python3 -m venv venv && venv/bin/pip install -r requirements.txt`  
+   - Windows: `python -m venv venv; .\venv\Scripts\python.exe -m pip install -r requirements.txt`  
+4. Put your `.env` in `PhotonFlight/` (not in git, ask the team)  
+5. cd into /PhotonFlight  
+6. run npm install  
+7. run npm start
 
 ## Testing
 
@@ -119,12 +127,15 @@ right/left arrows are changes in camera focus
 (Essentialluy up/down moves along an axis, right/left rotates on an axis)
 
 There are also default positions created for each axis clicking the indicated character jumps to these positions:  
-- +z t -topdown view  
-- -z b -bottomup view
-- +x f -front to back view
-- -x v -back to front view
-- +y r -right to left view
-- -y l -left to right view
+- +z t - top view (north up)
+- -z b - bottom view
+- -y f - front view (looking north)
+- +y v - back view (looking south)
+- +x r - right view
+- -x l - left view
+- Space - reset to the top view
+
+The view cube in the bottom-right corner does the same: click a face for that view, or an edge/corner for an angled view.
 
 ## Keymaps: 
 
@@ -145,6 +156,7 @@ Updates Needed:
 
 The JS library for interpreting .las files only supports versions <=1.3; v1.4 files currently need to be converted.  
 To do convert a file, follow this sequence:  
-1. cd into /LasEditor
-2. pip install -r requirements.txt
-3. python convert.py
+1. cd into /PhotonFlight
+2. pip install -r ../LasEditor/requirements.txt (or use the backend venv, which already includes laspy)
+3. python convert.py <input-1.4-file.las> <output-1.3-file.las>
+   (run with no arguments to be prompted for both paths)
