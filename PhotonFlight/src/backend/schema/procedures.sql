@@ -608,4 +608,18 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE PROCEDURE public.get_user_id_by_email(IN p_email text, INOUT p_user_id bigint DEFAULT NULL::bigint)
+ LANGUAGE plpgsql
+AS $procedure$
+BEGIN
+    IF p_email IS NULL OR btrim(p_email) = '' THEN
+        RAISE EXCEPTION 'email is required' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT user_id
+    INTO p_user_id
+    FROM public.app_user
+    WHERE email = btrim(p_email);
+END;
+
 COMMIT;

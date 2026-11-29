@@ -178,3 +178,5 @@ ALTER TABLE ONLY public.maps
 
 ALTER TABLE ONLY public.picture
     ADD CONSTRAINT picture_map_id_fkey FOREIGN KEY (map_id) REFERENCES public.maps(map_id);
+
+ALTER TABLE ONLY public.lidar_data DROP COLUMN IF EXISTS content_type;
