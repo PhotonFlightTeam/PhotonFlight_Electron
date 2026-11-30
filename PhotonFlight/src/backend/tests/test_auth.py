@@ -35,11 +35,12 @@ def api(monkeypatch):
                 raise auth.jwt.InvalidTokenError()
             return Mock(key="verified-key")
 
-    def decode(token, key, algorithms, issuer, options):
+    def decode(token, key, algorithms, issuer, leeway, options):
         assert token == TOKEN
         assert key == "verified-key"
         assert algorithms == ["RS256"]
         assert issuer == settings.clerk_issuer
+        assert leeway == auth.CLOCK_SKEW_LEEWAY_SECONDS
         assert options == {"require": ["sub"]}
         return dict(claims)
 

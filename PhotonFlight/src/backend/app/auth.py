@@ -1,5 +1,6 @@
 from typing import Annotated
 import jwt
+import logging
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
@@ -8,6 +9,8 @@ from .config import Settings, get_settings
 from .database import get_connection
 
 bearer = HTTPBearer(auto_error=False)
+CLOCK_SKEW_LEEWAY_SECONDS = 60
+logger = logging.getLogger(__name__)
 
 
 def get_current_user_sub(
@@ -39,9 +42,11 @@ def get_current_user_sub(
             signing_key,
             algorithms=["RS256"],
             issuer=settings.clerk_issuer,
+            leeway=CLOCK_SKEW_LEEWAY_SECONDS,
             options={"require": ["sub"]},
         )
-    except (jwt.PyJWTError, jwt.PyJWKClientError):
+    except (jwt.PyJWTError, jwt.PyJWKClientError) as error:
+        logger.warning("Clerk token rejected: %s: %s", type(error).__name__, error)
         raise HTTPException(
             401,
             "Invalid or expired Clerk session token.",
