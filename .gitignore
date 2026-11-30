@@ -120,3 +120,8 @@ PhotonFlight/vite.main.config.mjs
 
 # dist folder
 /PhotonFlight/dist/
+
+# PyInstaller backend build output
+/PhotonFlight/src/backend/dist/
+/PhotonFlight/src/backend/build/
+/PhotonFlight/src/backend/main.spec

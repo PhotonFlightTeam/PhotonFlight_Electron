@@ -179,8 +179,11 @@ const createWindow = () => {
     mainWindow.loadFile(path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`));
   }
   
-  // Open the DevTools.
-  mainWindow.webContents.openDevTools();
+  // DevTools stay closed by default. To open them on start for debugging, run with
+  // PHOTON_DEVTOOLS=1 (PowerShell: $env:PHOTON_DEVTOOLS=1; npm start).
+  if (process.env.PHOTON_DEVTOOLS === '1') {
+    mainWindow.webContents.openDevTools();
+  }
 };
  // shutdown grpc server
 

@@ -2,7 +2,7 @@
   "name": "photonflight",
   "productName": "photonflight",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "PhotonFlight LiDAR point cloud viewer",
   "main": ".vite/build/main.js",
   "private": true,
   "build": {
@@ -18,6 +18,8 @@
     "start": "electron-forge start",
     "package": "electron-forge package",
     "make": "electron-forge make",
+    "build:backend": "powershell -ExecutionPolicy Bypass -File src/backend/build_backend.ps1",
+    "make:win": "npm run build:backend && electron-forge make --platform win32",
     "publish": "electron-forge publish",
     "lint": "echo \"No linting configured\"",
     "test": "vitest run",
@@ -25,7 +27,7 @@
     "generate:core-types": "proto-loader-gen-types --keepCase --longs=String --enums=String --defaults --oneofs --includeComments --grpcLib=@grpc/grpc-js -I proto --outDir src/grpc/generated application/application.proto"
   },
   "keywords": [],
-  "author": "Samuel Patterson <sam.patterson@okstate.edu>",
+  "author": "PhotonFlight Team",
   "license": "MIT",
   "devDependencies": {
     "@electron-forge/cli": "^7.11.2",
