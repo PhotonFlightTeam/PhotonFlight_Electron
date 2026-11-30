@@ -2,7 +2,7 @@
   "name": "photonflight",
   "productName": "photonflight",
   "version": "1.0.0",
-  "description": "My Electron application description",
+  "description": "PhotonFlight LiDAR point cloud viewer",
   "main": ".vite/build/main.js",
   "private": true,
   "build": {
