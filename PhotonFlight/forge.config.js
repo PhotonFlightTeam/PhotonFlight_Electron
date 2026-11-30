@@ -7,12 +7,13 @@ const fs = require('node:fs');
 // .env, which holds secrets. The .env is never committed. An installer built with it
 // contains the database password, so share that installer privately only.
 const optionalResources = ['.env', 'resources/jre']
-	.filter((resource) => fs.existsSync(path.join(__dirname, resource)));
+  .filter((resource) => fs.existsSync(path.join(__dirname, resource)));
 
 module.exports = {
-	packagerConfig: {
-		asar: true,
-		extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py', 'resources/core', ...optionalResources],  rebuildConfig: {},
+  packagerConfig: {
+    asar: true,
+    extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py', 'resources/core', ...optionalResources],
+  },
 		makers: [
 			{
 				name: '@electron-forge/maker-squirrel',
