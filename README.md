@@ -14,6 +14,32 @@ To run the application:
 6. run npm install  
 7. run npm start
 
+## Building the Windows installer
+The installer is fully self-contained: it bundles the compiled backend, PhotonCore, a Java 21
+runtime and (if present when you build) the `.env`. The machine you install on needs no Java,
+Python or Node, only internet access (and access to the database server).
+
+To build it (on Windows):
+1. Use **Node 24**. Packaging silently fails on Node 26.
+2. Complete the setup steps above (submodule, backend venv, `.env` in `PhotonFlight/`).
+3. In `/PhotonFlight` run `npm run make:win`. This:
+   - compiles the backend into `src/backend/dist/run/main.exe` with PyInstaller,
+   - downloads the Java 21 runtime into `resources/jre` (first build only),
+   - builds the installer.
+4. The installer is written to `PhotonFlight/out/make/squirrel.windows/x64/photonflight-1.0.0 Setup.exe`.
+
+Installing: run `Setup.exe`. It installs for the current user (no admin prompt) into
+`%LOCALAPPDATA%\photonflight`, adds Start menu and desktop shortcuts, and opens the app.
+Windows SmartScreen may warn because the app isn't code-signed: choose **More info → Run anyway**.
+Uninstall from **Settings → Apps → photonflight**.
+
+⚠ **An installer built with the `.env` contains the database password.** Share it privately
+(e.g. a Release on the private repo), never publicly. The `.env` itself is never committed.
+To build an installer without it, temporarily move `PhotonFlight/.env` away before building;
+users then place their own `.env` in `%LOCALAPPDATA%\photonflight\app-1.0.0\resources\`.
+
+The app and installer icon is `PhotonFlight/assets/icon.png` / `icon.ico`.
+
 ## Testing
 
 Run the renderer and color utility tests with `npm test`. The Vitest worker count
