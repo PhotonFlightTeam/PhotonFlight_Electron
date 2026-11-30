@@ -32,7 +32,8 @@ export function coreLaunchOptions({ appPath, resourcesPath, isPackaged, env = pr
 		: path.join(appPath, 'resources', 'jre', 'bin', javaExecutable);
 	const java = env.PHOTON_CORE_JAVA
 		|| (existsSync(bundledJava) ? bundledJava : null)
-		|| (env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', javaExecutable) : 'java');  // The JVM has no "unlimited" heap, so cap it at a share of physical RAM (default is 25%).
+		|| (env.JAVA_HOME ? path.join(env.JAVA_HOME, 'bin', javaExecutable) : 'java');
+	// The JVM has no "unlimited" heap, so cap it at a share of physical RAM (default is 25%).
 	// JVM options must come before -jar.
 	const maxRamPercent = Number(env.PHOTON_CORE_MAX_RAM_PERCENT) || 90;
 	const args = [`-XX:MaxRAMPercentage=${maxRamPercent}`, '-jar', jar];

@@ -34,7 +34,7 @@ Windows SmartScreen may warn because the app isn't code-signed: choose **More in
 Uninstall from **Settings → Apps → photonflight**.
 
 ⚠ **An installer built with the `.env` contains the database password.** Share it privately
-(e.g. a Release on the private repo), never publicly. The `.env` itself is never committed.
+(e.g. a direct link to teammates or graders). This repo is public, so never attach that installer to a GitHub Release. The `.env` itself is never committed.
 To build an installer without it, temporarily move `PhotonFlight/.env` away before building;
 users then place their own `.env` in `%LOCALAPPDATA%\photonflight\app-1.0.0\resources\`.
 
