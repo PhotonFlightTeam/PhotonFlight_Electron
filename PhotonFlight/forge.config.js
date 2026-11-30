@@ -5,7 +5,7 @@ const path = require('node:path');
 module.exports = {
   packagerConfig: {
     asar: true,
-    extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py'],
+    extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py', 'resources/core'],
   },
   rebuildConfig: {},
   makers: [
