@@ -125,3 +125,6 @@ PhotonFlight/vite.main.config.mjs
 /PhotonFlight/src/backend/dist/
 /PhotonFlight/src/backend/build/
 /PhotonFlight/src/backend/main.spec
+
+# Java runtime downloaded for the installer (scripts/prepare-jre.ps1)
+/PhotonFlight/resources/jre/

@@ -1,17 +1,27 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 const path = require('node:path');
+const fs = require('node:fs');
+
+// Bundled only when present at build time: the Java runtime (npm run prepare:jre) and the
+// .env, which holds secrets. The .env is never committed. An installer built with it
+// contains the database password, so share that installer privately only.
+const optionalResources = ['.env', 'resources/jre']
+  .filter((resource) => fs.existsSync(path.join(__dirname, resource)));
 
 module.exports = {
   packagerConfig: {
     asar: true,
-    extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py', 'resources/core'],
+    icon: path.join(__dirname, 'assets', 'icon'),
+    extraResource: ['src/backend/dist/run', path.join(__dirname, 'proto/application'), 'convert.py', 'resources/core', ...optionalResources],
   },
   rebuildConfig: {},
   makers: [
     {
       name: '@electron-forge/maker-squirrel',
-      config: {},
+      config: {
+        setupIcon: path.join(__dirname, 'assets', 'icon.ico'),
+      },
     },
     {
       name: '@electron-forge/maker-zip',
